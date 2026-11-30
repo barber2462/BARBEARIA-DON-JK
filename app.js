@@ -414,7 +414,23 @@ async function listarFuncionarios() {
                 editarFuncionario(funcionario);
             });
 
+            
             cartao.appendChild(botaoEditar);
+
+            if (usuarioAtual.cargo === "proprietario") {
+                const botaoSenha = document.createElement("button");
+
+                botaoSenha.type = "button";
+                botaoSenha.textContent = "REDEFINIR SENHA";
+                botaoSenha.style.marginBottom = "10px";
+
+                botaoSenha.addEventListener("click", () => {
+                    redefinirSenhaFuncionario(funcionario);
+                });
+
+                cartao.appendChild(botaoSenha);
+            }
+
             cartao.appendChild(botao);
             lista.appendChild(cartao);
         });
@@ -567,7 +583,131 @@ function editarFuncionario(funcionario) {
     });
 }
 
+
+function redefinirSenhaFuncionario(funcionario) {
+    if (usuarioAtual?.cargo !== "proprietario") {
+        return;
+    }
+
+    $("tituloModulo").textContent = "Redefinir senha";
+
+    const area = $("conteudoModulo");
+
+    area.innerHTML = `
+        <h3>Redefinir senha individual</h3>
+        <p id="nomeRedefinicao"></p>
+
+        <form id="formRedefinirSenha">
+            <label for="novaSenha">Nova senha</label>
+            <input
+                id="novaSenha"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+            >
+
+            <label for="confirmarSenha">Confirmar nova senha</label>
+            <input
+                id="confirmarSenha"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+            >
+
+            <button type="submit" id="salvarNovaSenha">
+                SALVAR NOVA SENHA
+            </button>
+
+            <button type="button" id="cancelarNovaSenha">
+                CANCELAR
+            </button>
+
+            <p id="avisoNovaSenha" role="status"></p>
+        </form>
+    `;
+
+    $("nomeRedefinicao").textContent =
+        funcionario.nome;
+
+    $("cancelarNovaSenha").addEventListener(
+        "click",
+        abrirFuncionarios
+    );
+
+    $("formRedefinirSenha").addEventListener(
+        "submit",
+        async (evento) => {
+            evento.preventDefault();
+
+            const senha = $("novaSenha").value;
+            const confirmar = $("confirmarSenha").value;
+            const aviso = $("avisoNovaSenha");
+            const botao = $("salvarNovaSenha");
+            const cancelar = $("cancelarNovaSenha");
+
+            if (senha.length < 12) {
+                aviso.textContent =
+                    "A senha deve ter no minimo 12 caracteres.";
+                return;
+            }
+
+            if (new TextEncoder().encode(senha).length > 72) {
+                aviso.textContent = "Senha muito longa.";
+                return;
+            }
+
+            if (senha !== confirmar) {
+                aviso.textContent =
+                    "As senhas nao coincidem.";
+                return;
+            }
+
+            if (!confirm("Confirma a redefinicao da senha?")) {
+                return;
+            }
+
+            botao.disabled = true;
+            cancelar.disabled = true;
+            aviso.textContent = "Redefinindo senha...";
+
+            try {
+                await api(
+                    "/api/funcionarios/" +
+                    funcionario.usuario_id +
+                    "/senha",
+                    "PATCH",
+                    { senha }
+                );
+
+                abrirFuncionarios();
+
+                $("mensagemFuncionario").textContent =
+                    "Senha redefinida com sucesso!";
+
+            } catch (erro) {
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
+                }
+
+            } finally {
+                botao.disabled = false;
+                cancelar.disabled = false;
+            }
+        }
+    );
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
 // ABERTURA DOS MODULOS
+
 
 
 function abrirModulo(nome) {
