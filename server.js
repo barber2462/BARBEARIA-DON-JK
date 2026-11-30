@@ -133,6 +133,12 @@ app.use("/api", async (req, res, next) => {
 // Autenticacao
 app.use("/api/auth", criarAuth(pool));
 
+// JavaScript da interface
+app.get("/app.js", (req, res) => {
+    res.sendFile(path.join(__dirname, "app.js"));
+});
+
+
 // Painel principal
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "index.html"));
