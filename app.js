@@ -431,6 +431,19 @@ async function listarFuncionarios() {
                 cartao.appendChild(botaoSenha);
             }
 
+            const botaoHorarios = document.createElement("button");
+
+            botaoHorarios.type = "button";
+            botaoHorarios.textContent = "CONFIGURAR HORÁRIOS";
+            botaoHorarios.style.marginBottom = "10px";
+
+            botaoHorarios.addEventListener("click", () => {
+                configurarHorarios(funcionario);
+            });
+
+            cartao.appendChild(botaoHorarios);
+
+
             cartao.appendChild(botao);
             lista.appendChild(cartao);
         });
@@ -700,6 +713,205 @@ function redefinirSenhaFuncionario(funcionario) {
             }
         }
     );
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+async function configurarHorarios(funcionario) {
+    const id = Number(funcionario.funcionario_id);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        alert("Funcionario invalido.");
+        return;
+    }
+
+    const dias = [
+        "Domingo",
+        "Segunda-feira",
+        "Terca-feira",
+        "Quarta-feira",
+        "Quinta-feira",
+        "Sexta-feira",
+        "Sabado"
+    ];
+
+    $("tituloModulo").textContent =
+        "Horarios - " + funcionario.nome;
+
+    const conteudo = $("conteudoModulo");
+    conteudo.replaceChildren();
+
+    const aviso = document.createElement("p");
+    aviso.textContent = "Carregando horarios...";
+    conteudo.appendChild(aviso);
+
+    try {
+        const horarios = await api(
+            "/api/horarios/" + id
+        );
+
+        if (!aviso.isConnected) return;
+
+        aviso.textContent =
+            "Configure os dias e periodos de trabalho.";
+
+        const formulario = document.createElement("form");
+        const periodos = [];
+
+        dias.forEach((dia, indice) => {
+            const bloco = document.createElement("div");
+
+            bloco.style.padding = "15px";
+            bloco.style.marginBottom = "15px";
+            bloco.style.border = "1px solid #80651c";
+            bloco.style.borderRadius = "10px";
+
+            const titulo = document.createElement("h3");
+            titulo.textContent = dia;
+            bloco.appendChild(titulo);
+
+            const existentes = horarios.filter(
+                h => Number(h.dia_semana) === indice
+            );
+
+            function adicionarPeriodo(horario) {
+                const linha = document.createElement("div");
+
+                const inicio = document.createElement("input");
+                inicio.type = "time";
+                inicio.required = true;
+                inicio.value = horario
+                    ? horario.hora_inicio.slice(0, 5)
+                    : "09:00";
+
+                const fim = document.createElement("input");
+                fim.type = "time";
+                fim.required = true;
+                fim.value = horario
+                    ? horario.hora_fim.slice(0, 5)
+                    : "18:00";
+
+                const remover = document.createElement("button");
+                remover.type = "button";
+                remover.textContent = "REMOVER PERIODO";
+
+                const periodo = {
+                    dia: indice,
+                    inicio,
+                    fim,
+                    linha
+                };
+
+                periodos.push(periodo);
+
+                remover.addEventListener("click", () => {
+                    const posicao = periodos.indexOf(periodo);
+                    if (posicao >= 0) {
+                        periodos.splice(posicao, 1);
+                    }
+                    linha.remove();
+                });
+
+                const labelInicio = document.createElement("label");
+                labelInicio.textContent = "Entrada";
+                labelInicio.appendChild(inicio);
+
+                const labelFim = document.createElement("label");
+                labelFim.textContent = "Saida";
+                labelFim.appendChild(fim);
+
+                linha.append(
+                    labelInicio,
+                    labelFim,
+                    remover
+                );
+
+                bloco.appendChild(linha);
+            }
+
+            existentes.forEach(adicionarPeriodo);
+
+            const adicionar = document.createElement("button");
+            adicionar.type = "button";
+            adicionar.textContent = "ADICIONAR HORARIO";
+            adicionar.style.marginTop = "10px";
+
+            adicionar.addEventListener("click", () => {
+                if (periodos.length >= 28) {
+                    alert("Limite de periodos atingido.");
+                    return;
+                }
+
+                adicionarPeriodo(null);
+            });
+
+            bloco.appendChild(adicionar);
+            formulario.appendChild(bloco);
+        });
+
+        const salvar = document.createElement("button");
+        salvar.type = "submit";
+        salvar.textContent = "SALVAR HORARIOS";
+
+        const voltar = document.createElement("button");
+        voltar.type = "button";
+        voltar.textContent = "VOLTAR";
+        voltar.style.marginTop = "10px";
+
+        voltar.addEventListener("click", () => {
+            abrirModulo("Funcionarios");
+        });
+
+        formulario.append(salvar, voltar);
+        conteudo.appendChild(formulario);
+
+        formulario.addEventListener("submit", async evento => {
+            evento.preventDefault();
+
+            const dados = periodos.map(p => ({
+                dia_semana: p.dia,
+                hora_inicio: p.inicio.value,
+                hora_fim: p.fim.value
+            }));
+
+            salvar.disabled = true;
+            voltar.disabled = true;
+
+            try {
+                const resultado = await api(
+                    "/api/horarios/" + id,
+                    "PUT",
+                    { horarios: dados }
+                );
+
+                aviso.textContent = resultado.mensagem;
+                alert(resultado.mensagem);
+
+            } catch (erro) {
+                aviso.textContent = erro.message;
+                alert(erro.message);
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
+                }
+
+            } finally {
+                salvar.disabled = false;
+                voltar.disabled = false;
+            }
+        });
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+    }
 
     $("tituloModulo").scrollIntoView({
         behavior: "smooth"
