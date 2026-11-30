@@ -9,7 +9,7 @@ import path from "path";
 import fs from "fs/promises";
 import { fileURLToPath } from "url";
 import { criarAuth } from "./auth.js";
-
+import { criarProprietario } from "./admin.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const production = process.env.NODE_ENV === "production";
@@ -203,7 +203,9 @@ async function iniciar() {
     }
 
     console.log("Banco de dados inicializado.");
-
+    
+await criarProprietario(pool);
+    
     app.listen(PORT, "0.0.0.0", () => {
         console.log("==============================");
         console.log("BARBEARIA DON JK");
