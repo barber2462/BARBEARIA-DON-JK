@@ -3,68 +3,211 @@ import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
 import pg from "pg";
+import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
 import path from "path";
+import fs from "fs/promises";
 import { fileURLToPath } from "url";
+import { criarAuth } from "./auth.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const production = process.env.NODE_ENV === "production";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-app.use(helmet());
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+const { Pool } = pg;
 
-const pool = process.env.DATABASE_URL
-    ? new pg.Pool({
-        connectionString: process.env.DATABASE_URL
-    })
-    : null;
+if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL nao configurada.");
+}
 
-// Painel principal
-app.get("/", (req, res) => {
-    res.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
-    );
+if (!process.env.SESSION_SECRET ||
+    process.env.SESSION_SECRET.length < 32) {
+    throw new Error("SESSION_SECRET deve ter pelo menos 32 caracteres.");
+}
 
-    res.sendFile(path.join(__dirname, "index.html"));
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL
 });
 
-// Verificação do servidor
-app.get("/api/health", async (req, res) => {
-    let banco = "nao_configurado";
+const PgSession = connectPgSimple(session);
 
-    if (pool) {
-        try {
-            await pool.query("SELECT 1");
-            banco = "conectado";
-        } catch {
-            banco = "indisponivel";
+if (production) {
+    app.set("trust proxy", 1);
+}
+
+app.disable("x-powered-by");
+
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
+            scriptSrcAttr: ["'none'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", "data:"],
+            objectSrc: ["'none'"]
+        }
+    }
+}));
+
+app.use(express.json({ limit: "1mb" }));
+
+// Protecao contra requisicoes externas
+app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+        const origin = req.get("origin");
+        const expected = `${req.protocol}://${req.get("host")}`;
+
+        if (!origin || origin !== expected) {
+            return res.status(403).json({
+                erro: "Origem nao autorizada."
+            });
+        }
+
+        if (!req.is("application/json")) {
+            return res.status(415).json({
+                erro: "Formato JSON obrigatorio."
+            });
         }
     }
 
-    res.json({
-        sistema: "BARBEARIA DON JK",
-        servidor: "online",
-        versao: "1.0.0",
-        banco_de_dados: banco
-    });
+    next();
 });
 
-// Tratamento de páginas inexistentes
+// Sessoes armazenadas no PostgreSQL
+app.use(session({
+    store: new PgSession({
+        pool,
+        tableName: "sessoes",
+        createTableIfMissing: true
+    }),
+    name: "jk.sid",
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        secure: production,
+        sameSite: "strict",
+        maxAge: 8 * 60 * 60 * 1000
+    }
+}));
+
+// Atualizar permissoes da sessao
+app.use("/api", async (req, res, next) => {
+    if (!req.session.usuario) {
+        return next();
+    }
+
+    try {
+        const resultado = await pool.query(
+            `SELECT id, nome, cargo
+             FROM usuarios
+             WHERE id = $1 AND ativo = TRUE`,
+            [req.session.usuario.id]
+        );
+
+        if (!resultado.rows.length) {
+            return req.session.destroy(() => {
+                res.clearCookie("jk.sid", { path: "/" });
+
+                res.status(401).json({
+                    erro: "Usuario inativo ou inexistente."
+                });
+            });
+        }
+
+        req.session.usuario = resultado.rows[0];
+        next();
+
+    } catch (erro) {
+        next(erro);
+    }
+});
+
+// Autenticacao
+app.use("/api/auth", criarAuth(pool));
+
+// Painel principal
+app.get("/", (req, res) => {
+    res.sendFile(path.join(__dirname, "index.html"));
+});
+
+// Verificacao do sistema
+app.get("/api/health", async (req, res) => {
+    try {
+        await pool.query("SELECT 1");
+
+        res.json({
+            sistema: "BARBEARIA DON JK",
+            servidor: "online",
+            banco_de_dados: "conectado",
+            versao: "1.0.0"
+        });
+
+    } catch {
+        res.status(503).json({
+            servidor: "online",
+            banco_de_dados: "indisponivel"
+        });
+    }
+});
+
+// Paginas inexistentes
 app.use((req, res) => {
     res.status(404).json({
-        erro: "Pagina nao encontrada"
+        erro: "Pagina nao encontrada."
     });
 });
 
-// Inicialização do servidor
-app.listen(PORT, "0.0.0.0", () => {
-    console.log("==============================");
-    console.log("BARBEARIA DON JK");
-    console.log("Servidor iniciado com sucesso");
-    console.log("Porta: " + PORT);
-    console.log("==============================");
+// Tratamento de erros
+app.use((erro, req, res, next) => {
+    console.error("Erro interno:", erro.message);
+
+    res.status(500).json({
+        erro: "Erro interno do sistema."
+    });
+});
+
+// Inicializar banco de dados e servidor
+async function iniciar() {
+    const sql = await fs.readFile(
+        path.join(__dirname, "database.sql"),
+        "utf8"
+    );
+
+    const client = await pool.connect();
+
+    try {
+        await client.query("BEGIN");
+        await client.query(sql);
+        await client.query("COMMIT");
+
+    } catch (erro) {
+        await client.query("ROLLBACK");
+        throw erro;
+
+    } finally {
+        client.release();
+    }
+
+    console.log("Banco de dados inicializado.");
+
+    app.listen(PORT, "0.0.0.0", () => {
+        console.log("==============================");
+        console.log("BARBEARIA DON JK");
+        console.log("Servidor iniciado com sucesso");
+        console.log("Porta: " + PORT);
+        console.log("==============================");
+    });
+}
+
+iniciar().catch((erro) => {
+    console.error("Falha na inicializacao:", erro.message);
+    process.exit(1);
 });
