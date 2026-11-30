@@ -11,6 +11,7 @@ import { fileURLToPath } from "url";
 import { criarAuth } from "./auth.js";
 import { criarProprietario } from "./admin.js";
 import { criarFuncionarios } from "./funcionarios.js";
+import { criarHorarios } from "./horarios.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const production = process.env.NODE_ENV === "production";
@@ -134,6 +135,7 @@ app.use("/api", async (req, res, next) => {
 // Autenticacao
 app.use("/api/auth", criarAuth(pool));
 app.use("/api/funcionarios", criarFuncionarios(pool));
+app.use("/api/horarios", criarHorarios(pool));
 // JavaScript da interface
 app.get("/app.js", (req, res) => {
     res.sendFile(path.join(__dirname, "app.js"));
