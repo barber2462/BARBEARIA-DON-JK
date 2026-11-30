@@ -36,8 +36,15 @@ function mensagem(texto) {
     $("mensagem").textContent = texto;
 }
 
+function limparModulo() {
+    $("tituloModulo").textContent = "Painel principal";
+    $("conteudoModulo").textContent =
+        "Selecione um modulo para continuar.";
+}
+
 function mostrarLogin() {
     usuarioAtual = null;
+    limparModulo();
     $("login").hidden = false;
     $("painel").hidden = true;
 }
@@ -45,9 +52,10 @@ function mostrarLogin() {
 function mostrarPainel(usuario) {
     usuarioAtual = usuario;
 
+    limparModulo();
+
     $("login").hidden = true;
     $("painel").hidden = false;
-
     $("nomeUsuario").textContent = usuario.nome;
 
     const cargos = {
@@ -100,11 +108,7 @@ async function entrar(evento) {
 
 async function sair() {
     try {
-        await api(
-            "/api/auth/logout",
-            "POST",
-            {}
-        );
+        await api("/api/auth/logout", "POST", {});
 
         mostrarLogin();
         mensagem("Sessao encerrada.");
@@ -116,9 +120,7 @@ async function sair() {
 
 async function verificarSessao() {
     try {
-        const resultado = await api(
-            "/api/auth/sessao"
-        );
+        const resultado = await api("/api/auth/sessao");
 
         mostrarPainel(resultado.usuario);
 
@@ -131,9 +133,332 @@ async function verificarSessao() {
     }
 }
 
+// MODULO DE FUNCIONARIOS
+
+function abrirFuncionarios() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) {
+        return;
+    }
+
+    $("tituloModulo").textContent =
+        "Gerenciamento de funcionarios";
+
+    $("conteudoModulo").innerHTML = `
+        <h3>Cadastrar membro da equipe</h3>
+
+        <form id="formFuncionario" autocomplete="off">
+
+            <label for="funcNome">Nome completo</label>
+            <input id="funcNome"
+                maxlength="150" required>
+
+            <label for="funcEmail">E-mail de acesso</label>
+            <input id="funcEmail"
+                type="email"
+                maxlength="150"
+                autocomplete="off" required>
+
+            <label for="funcSenha">Senha individual</label>
+            <input id="funcSenha"
+                type="password"
+                minlength="12"
+                maxlength="72"
+                autocomplete="new-password"
+                placeholder="Minimo de 12 caracteres"
+                required>
+
+            <label for="funcCargo">Cargo</label>
+
+            <select id="funcCargo" style="
+                width:100%;
+                padding:14px;
+                margin-bottom:20px;
+                background:#101010;
+                color:white;
+                border:1px solid #555;
+                border-radius:8px;
+                font-size:16px;
+            ">
+                <option value="funcionario">
+                    Funcionario
+                </option>
+            </select>
+
+            <div id="dadosFuncionario">
+
+                <label for="funcTelefone">Telefone</label>
+                <input id="funcTelefone"
+                    type="tel" maxlength="30">
+
+                <label for="funcEspecialidade">
+                    Especialidade
+                </label>
+                <input id="funcEspecialidade"
+                    maxlength="150"
+                    placeholder="Ex: Barbeiro">
+
+                <label for="funcComissao">
+                    Comissao (%)
+                </label>
+                <input id="funcComissao"
+                    type="number"
+                    min="0" max="100"
+                    step="0.01" value="0">
+
+            </div>
+
+            <button type="submit" id="salvarFuncionario">
+                CADASTRAR MEMBRO DA EQUIPE
+            </button>
+
+            <p id="mensagemFuncionario"
+                role="status"
+                style="color:#d4af37"></p>
+
+        </form>
+
+        <hr style="
+            border:0;
+            border-top:1px solid #806820;
+            margin:30px 0;
+        ">
+
+        <h3>Equipe cadastrada</h3>
+
+        <button id="atualizarEquipe" type="button">
+            ATUALIZAR LISTA
+        </button>
+
+        <p id="mensagemEquipe" role="status"></p>
+
+        <div id="listaFuncionarios"
+            class="grade"></div>
+    `;
+
+    if (usuarioAtual.cargo === "proprietario") {
+        const opcao = document.createElement("option");
+        opcao.value = "recepcao";
+        opcao.textContent = "Recepcionista";
+        $("funcCargo").appendChild(opcao);
+    }
+
+    $("funcCargo").addEventListener("change", () => {
+        $("dadosFuncionario").hidden =
+            $("funcCargo").value === "recepcao";
+    });
+
+    $("formFuncionario").addEventListener(
+        "submit",
+        cadastrarFuncionario
+    );
+
+    $("atualizarEquipe").addEventListener(
+        "click",
+        listarFuncionarios
+    );
+
+    listarFuncionarios();
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+async function cadastrarFuncionario(evento) {
+    evento.preventDefault();
+
+    const formulario = $("formFuncionario");
+    const botao = $("salvarFuncionario");
+    const aviso = $("mensagemFuncionario");
+
+    const cargo = $("funcCargo").value;
+
+    const dados = {
+        nome: $("funcNome").value.trim(),
+        email: $("funcEmail").value.trim(),
+        senha: $("funcSenha").value,
+        cargo,
+        telefone: cargo === "funcionario"
+            ? $("funcTelefone").value.trim() : "",
+        especialidade: cargo === "funcionario"
+            ? $("funcEspecialidade").value.trim() : "",
+        comissao: cargo === "funcionario"
+            ? Number($("funcComissao").value || 0) : 0
+    };
+
+    botao.disabled = true;
+    aviso.textContent = "Cadastrando...";
+
+    try {
+        await api(
+            "/api/funcionarios",
+            "POST",
+            dados
+        );
+
+        formulario.reset();
+
+        if (!formulario.isConnected) return;
+
+        $("dadosFuncionario").hidden = false;
+
+        aviso.textContent =
+            "Cadastro realizado com sucesso!";
+
+        await listarFuncionarios();
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401 && formulario.isConnected) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+
+    } finally {
+        dados.senha = "";
+        botao.disabled = false;
+    }
+}
+
+async function listarFuncionarios() {
+    const lista = $("listaFuncionarios");
+    const aviso = $("mensagemEquipe");
+
+    if (!lista || !aviso) return;
+
+    lista.replaceChildren();
+    aviso.textContent = "Carregando equipe...";
+
+    try {
+        const equipe = await api("/api/funcionarios");
+
+        if (!lista.isConnected) return;
+
+        lista.replaceChildren();
+
+        if (!equipe.length) {
+            aviso.textContent =
+                "Nenhum membro da equipe cadastrado.";
+            return;
+        }
+
+        aviso.textContent =
+            "Total de membros: " + equipe.length;
+
+        equipe.forEach((funcionario) => {
+            const cartao = document.createElement("article");
+            cartao.className = "modulo";
+
+            const nome = document.createElement("h3");
+            nome.textContent = funcionario.nome;
+            cartao.appendChild(nome);
+
+            const informacoes = [
+                "E-mail: " + funcionario.email,
+                "Cargo: " + (
+                    funcionario.cargo === "recepcao"
+                    ? "Recepcionista"
+                    : "Funcionario"
+                ),
+                "Status: " + (
+                    funcionario.ativo
+                    ? "ATIVO"
+                    : "INATIVO"
+                )
+            ];
+
+            if (funcionario.cargo === "funcionario") {
+                informacoes.push(
+                    "Telefone: " +
+                    (funcionario.telefone || "Nao informado"),
+
+                    "Especialidade: " +
+                    (funcionario.especialidade || "Nao informada"),
+
+                    "Comissao: " +
+                    Number(funcionario.comissao || 0)
+                        .toLocaleString("pt-BR") + "%"
+                );
+            }
+
+            informacoes.forEach((texto) => {
+                const p = document.createElement("p");
+                p.textContent = texto;
+                cartao.appendChild(p);
+            });
+
+            const botao = document.createElement("button");
+
+            botao.textContent = funcionario.ativo
+                ? "DESATIVAR CONTA"
+                : "ATIVAR CONTA";
+
+            botao.addEventListener("click", async () => {
+                await alterarStatus(
+                    funcionario.usuario_id,
+                    !funcionario.ativo,
+                    botao
+                );
+            });
+
+            cartao.appendChild(botao);
+            lista.appendChild(cartao);
+        });
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401 && lista.isConnected) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+    }
+}
+
+async function alterarStatus(id, ativo, botao) {
+    const confirmado = confirm(
+        ativo
+            ? "Deseja ativar esta conta?"
+            : "Deseja desativar esta conta?"
+    );
+
+    if (!confirmado) return;
+
+    botao.disabled = true;
+
+    try {
+        await api(
+            "/api/funcionarios/" + id + "/status",
+            "PATCH",
+            { ativo }
+        );
+
+        if (botao.isConnected) {
+            await listarFuncionarios();
+        }
+
+    } catch (erro) {
+        alert(erro.message);
+
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+// ABERTURA DOS MODULOS
+
 function abrirModulo(nome) {
     if (!usuarioAtual) {
         mostrarLogin();
+        return;
+    }
+
+    if (nome === "Funcionarios") {
+        abrirFuncionarios();
         return;
     }
 
@@ -162,4 +487,3 @@ document.addEventListener("DOMContentLoaded", () => {
 
     verificarSessao();
 });
-
