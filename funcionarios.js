@@ -299,5 +299,130 @@ export function criarFuncionarios(pool) {
         }
     });
 
+    // Editar membro da equipe
+    router.put("/:id", async (req, res) => {
+        let client;
+
+        try {
+            const id = Number(req.params.id);
+
+            const {
+                nome,
+                email,
+                telefone = "",
+                especialidade = "",
+                comissao = 0
+            } = req.body || {};
+
+            if (
+                !Number.isSafeInteger(id) ||
+                id <= 0 ||
+                typeof nome !== "string" ||
+                !nome.trim() ||
+                nome.length > 150 ||
+                typeof email !== "string" ||
+                email.length > 150 ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+                typeof telefone !== "string" ||
+                telefone.length > 30 ||
+                typeof especialidade !== "string" ||
+                especialidade.length > 150 ||
+                !["number", "string"].includes(typeof comissao) ||
+                String(comissao).trim() === "" ||
+                !Number.isFinite(Number(comissao)) ||
+                Number(comissao) < 0 ||
+                Number(comissao) > 100
+            ) {
+                return res.status(400).json({
+                    erro: "Dados invalidos."
+                });
+            }
+
+            client = await pool.connect();
+            await client.query("BEGIN");
+
+            const resultado = await client.query(
+                `UPDATE usuarios
+                 SET nome = $1, email = $2
+                 WHERE id = $3
+                   AND cargo <> 'proprietario'
+                   AND ($4 = 'proprietario'
+                        OR cargo = 'funcionario')
+                 RETURNING id, nome, email, cargo`,
+                [
+                    nome.trim(),
+                    email.trim().toLowerCase(),
+                    id,
+                    req.operador.cargo
+                ]
+            );
+
+            if (!resultado.rowCount) {
+                await client.query("ROLLBACK");
+
+                return res.status(404).json({
+                    erro: "Usuario nao encontrado ou acesso negado."
+                });
+            }
+
+            const usuario = resultado.rows[0];
+
+            if (usuario.cargo === "funcionario") {
+                await client.query(
+                    `UPDATE funcionarios
+                     SET nome = $1,
+                         telefone = $2,
+                         especialidade = $3,
+                         comissao = $4
+                     WHERE usuario_id = $5`,
+                    [
+                        nome.trim(),
+                        telefone.trim(),
+                        especialidade.trim(),
+                        Number(comissao),
+                        id
+                    ]
+                );
+            }
+
+            await client.query(
+                `INSERT INTO atividades
+                    (usuario_id, acao)
+                 VALUES ($1, $2)`,
+                [
+                    req.operador.id,
+                    "Edicao do usuario ID " + id
+                ]
+            );
+
+            await client.query("COMMIT");
+
+            res.json({
+                sucesso: true,
+                usuario
+            });
+
+        } catch (erro) {
+            if (client) {
+                await client.query("ROLLBACK").catch(() => {});
+            }
+
+            if (erro.code === "23505") {
+                return res.status(409).json({
+                    erro: "Email ja cadastrado."
+                });
+            }
+
+            console.error(erro.message);
+
+            res.status(500).json({
+                erro: "Erro ao editar usuario."
+            });
+
+        } finally {
+            if (client) client.release();
+        }
+    });
+
     return router;
 }
