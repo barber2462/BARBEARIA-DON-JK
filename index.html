@@ -1,0 +1,171 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BARBEARIA DON JK</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #101010;
+    color: #ffffff;
+}
+
+header {
+    background: #080808;
+    padding: 30px 20px;
+    text-align: center;
+    border-bottom: 2px solid #c9a227;
+}
+
+h1 {
+    color: #d4af37;
+    letter-spacing: 3px;
+    margin: 0;
+}
+
+header p {
+    color: #aaaaaa;
+}
+
+main {
+    max-width: 1100px;
+    margin: auto;
+    padding: 25px;
+}
+
+.painel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+}
+
+.modulo {
+    background: #1b1b1b;
+    border: 1px solid #806820;
+    border-radius: 12px;
+    padding: 25px;
+    text-align: center;
+}
+
+.modulo h3 {
+    color: #d4af37;
+}
+
+.modulo p {
+    color: #bbbbbb;
+    font-size: 14px;
+}
+
+button {
+    background: #d4af37;
+    color: #000000;
+    border: none;
+    border-radius: 6px;
+    padding: 12px;
+    width: 100%;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #f2ce60;
+}
+
+footer {
+    text-align: center;
+    color: #888888;
+    padding: 30px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>BARBEARIA DON JK</h1>
+    <p>Sistema inteligente de gestão</p>
+</header>
+
+<main>
+
+<h2>Central de gerenciamento</h2>
+
+<div class="painel">
+
+<div class="modulo">
+    <h3>👑 Proprietário</h3>
+    <p>Controle geral da barbearia.</p>
+    <button onclick="abrir('Proprietário')">Acessar painel</button>
+</div>
+
+<div class="modulo">
+    <h3>🖥️ Recepção</h3>
+    <p>Atendimento e organização.</p>
+    <button onclick="abrir('Recepção')">Acessar recepção</button>
+</div>
+
+<div class="modulo">
+    <h3>💈 Funcionários</h3>
+    <p>Área individual dos profissionais.</p>
+    <button onclick="abrir('Funcionários')">Entrar</button>
+</div>
+
+<div class="modulo">
+    <h3>📅 Agenda</h3>
+    <p>Gerenciamento de agendamentos.</p>
+    <button onclick="abrir('Agenda')">Abrir agenda</button>
+</div>
+
+<div class="modulo">
+    <h3>👥 Clientes</h3>
+    <p>Cadastro e histórico de clientes.</p>
+    <button onclick="abrir('Clientes')">Gerenciar clientes</button>
+</div>
+
+<div class="modulo">
+    <h3>💰 Financeiro</h3>
+    <p>Receitas, despesas e comissões.</p>
+    <button onclick="abrir('Financeiro')">Abrir financeiro</button>
+</div>
+
+<div class="modulo">
+    <h3>✂️ Serviços</h3>
+    <p>Serviços, combos e preços.</p>
+    <button onclick="abrir('Serviços')">Gerenciar serviços</button>
+</div>
+
+<div class="modulo">
+    <h3>🎁 Vale-presente</h3>
+    <p>Promoções e cartões-presente.</p>
+    <button onclick="abrir('Vale-presente')">Gerenciar cartões</button>
+</div>
+
+<div class="modulo">
+    <h3>📱 Agendamento online</h3>
+    <p>Área de agendamento dos clientes.</p>
+    <button onclick="abrir('Agendamento online')">Agendar horário</button>
+</div>
+
+</div>
+</main>
+
+<footer>
+    BARBEARIA DON JK — Sistema de Gestão V1
+</footer>
+
+<script>
+function abrir(modulo) {
+    alert(modulo + " - Módulo em desenvolvimento.");
+}
+</script>
+
+</body>
+</html>
