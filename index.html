@@ -4,168 +4,467 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101010">
 <title>BARBEARIA DON JK</title>
 
 <style>
+:root {
+    --fundo: #101010;
+    --cartao: #1b1b1b;
+    --dourado: #d4af37;
+    --texto: #ffffff;
+    --cinza: #aaaaaa;
+}
+
 * {
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;
+    background: var(--fundo);
+    color: var(--texto);
     font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+h1, h2, h3 {
+    color: var(--dourado);
+}
+
+.login-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 35px;
+    background: var(--cartao);
+    border: 1px solid var(--dourado);
+    border-radius: 18px;
+    box-shadow: 0 10px 40px #00000080;
+}
+
+.marca {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.logo {
+    font-size: 50px;
+}
+
+.marca h1 {
+    font-size: 25px;
+    letter-spacing: 2px;
+}
+
+.marca p {
+    color: var(--cinza);
+}
+
+label {
+    display: block;
+    color: var(--dourado);
+    margin-bottom: 8px;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    margin-bottom: 20px;
     background: #101010;
-    color: #ffffff;
+    color: white;
+    border: 1px solid #555;
+    border-radius: 8px;
+    font-size: 16px;
 }
 
-header {
-    background: #080808;
-    padding: 30px 20px;
-    text-align: center;
-    border-bottom: 2px solid #c9a227;
-}
-
-h1 {
-    color: #d4af37;
-    letter-spacing: 3px;
-    margin: 0;
-}
-
-header p {
-    color: #aaaaaa;
-}
-
-main {
-    max-width: 1100px;
-    margin: auto;
-    padding: 25px;
-}
-
-.painel {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 18px;
-}
-
-.modulo {
-    background: #1b1b1b;
-    border: 1px solid #806820;
-    border-radius: 12px;
-    padding: 25px;
-    text-align: center;
-}
-
-.modulo h3 {
-    color: #d4af37;
-}
-
-.modulo p {
-    color: #bbbbbb;
-    font-size: 14px;
+input:focus {
+    outline: 2px solid var(--dourado);
 }
 
 button {
-    background: #d4af37;
-    color: #000000;
+    background: var(--dourado);
+    color: #101010;
     border: none;
-    border-radius: 6px;
-    padding: 12px;
-    width: 100%;
+    border-radius: 8px;
+    padding: 13px 20px;
     font-weight: bold;
     cursor: pointer;
+    font-size: 14px;
 }
 
 button:hover {
     background: #f2ce60;
 }
 
+button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.botao-entrar {
+    width: 100%;
+}
+
+#mensagem {
+    color: #f0c66a;
+    text-align: center;
+    min-height: 20px;
+}
+
+header {
+    padding: 20px;
+    background: #080808;
+    border-bottom: 2px solid var(--dourado);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 23px;
+}
+
+header p {
+    color: var(--cinza);
+    margin: 8px 0;
+}
+
+main {
+    max-width: 1300px;
+    margin: auto;
+    padding: 25px;
+}
+
+.usuario {
+    padding: 20px;
+    background: var(--cartao);
+    border-left: 4px solid var(--dourado);
+    border-radius: 8px;
+    margin-bottom: 25px;
+}
+
+.usuario h2 {
+    margin: 0 0 8px;
+}
+
+.grade {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+}
+
+.modulo {
+    background: var(--cartao);
+    border: 1px solid #806820;
+    border-radius: 12px;
+    padding: 25px;
+}
+
+.modulo .icone {
+    font-size: 30px;
+}
+
+.modulo p {
+    color: var(--cinza);
+    font-size: 14px;
+}
+
+.modulo button {
+    width: 100%;
+}
+
+.area-conteudo {
+    margin-top: 25px;
+    padding: 25px;
+    background: var(--cartao);
+    border: 1px solid #806820;
+    border-radius: 12px;
+}
+
 footer {
     text-align: center;
-    color: #888888;
-    padding: 30px;
+    padding: 25px;
+    color: var(--cinza);
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+    main {
+        padding: 15px;
+    }
+
+    header h1 {
+        font-size: 18px;
+    }
+
+    .grade {
+        grid-template-columns: 1fr;
+    }
+
+    .login-card {
+        padding: 25px;
+    }
 }
 </style>
 </head>
 
 <body>
 
-<header>
-    <h1>BARBEARIA DON JK</h1>
-    <p>Sistema inteligente de gestão</p>
-</header>
+<section id="login" class="login-container">
 
-<main>
+    <div class="login-card">
 
-<h2>Central de gerenciamento</h2>
+        <div class="marca">
+            <div class="logo">💈</div>
+            <h1>BARBEARIA DON JK</h1>
+            <p>Central inteligente de gerenciamento</p>
+        </div>
 
-<div class="painel">
+        <form id="formLogin">
 
-<div class="modulo">
-    <h3>👑 Proprietário</h3>
-    <p>Controle geral da barbearia.</p>
-    <button onclick="abrir('Proprietário')">Acessar painel</button>
-</div>
+            <label for="email">E-mail</label>
+            <input
+                type="email"
+                id="email"
+                placeholder="Digite seu e-mail"
+                autocomplete="username"
+                required
+            >
 
-<div class="modulo">
-    <h3>🖥️ Recepção</h3>
-    <p>Atendimento e organização.</p>
-    <button onclick="abrir('Recepção')">Acessar recepção</button>
-</div>
+            <label for="senha">Senha</label>
+            <input
+                type="password"
+                id="senha"
+                placeholder="Digite sua senha"
+                autocomplete="current-password"
+                required
+            >
 
-<div class="modulo">
-    <h3>💈 Funcionários</h3>
-    <p>Área individual dos profissionais.</p>
-    <button onclick="abrir('Funcionários')">Entrar</button>
-</div>
+            <button
+                type="submit"
+                id="botaoEntrar"
+                class="botao-entrar"
+            >
+                ENTRAR NO SISTEMA
+            </button>
 
-<div class="modulo">
-    <h3>📅 Agenda</h3>
-    <p>Gerenciamento de agendamentos.</p>
-    <button onclick="abrir('Agenda')">Abrir agenda</button>
-</div>
+        </form>
 
-<div class="modulo">
-    <h3>👥 Clientes</h3>
-    <p>Cadastro e histórico de clientes.</p>
-    <button onclick="abrir('Clientes')">Gerenciar clientes</button>
-</div>
+        <p id="mensagem" role="status"></p>
 
-<div class="modulo">
-    <h3>💰 Financeiro</h3>
-    <p>Receitas, despesas e comissões.</p>
-    <button onclick="abrir('Financeiro')">Abrir financeiro</button>
-</div>
+        <footer>
+            Acesso exclusivo para usuarios autorizados.
+        </footer>
 
-<div class="modulo">
-    <h3>✂️ Serviços</h3>
-    <p>Serviços, combos e preços.</p>
-    <button onclick="abrir('Serviços')">Gerenciar serviços</button>
-</div>
+    </div>
 
-<div class="modulo">
-    <h3>🎁 Vale-presente</h3>
-    <p>Promoções e cartões-presente.</p>
-    <button onclick="abrir('Vale-presente')">Gerenciar cartões</button>
-</div>
+</section>
 
-<div class="modulo">
-    <h3>📱 Agendamento online</h3>
-    <p>Área de agendamento dos clientes.</p>
-    <button onclick="abrir('Agendamento online')">Agendar horário</button>
-</div>
+<section id="painel" hidden>
 
-</div>
-</main>
+    <header>
+        <div>
+            <h1>💈 BARBEARIA DON JK</h1>
+            <p>Sistema de gerenciamento profissional</p>
+        </div>
 
-<footer>
-    BARBEARIA DON JK — Sistema de Gestão V1
-</footer>
+        <button id="botaoSair">SAIR</button>
+    </header>
 
-<script>
-function abrir(modulo) {
-    alert(modulo + " - Módulo em desenvolvimento.");
-}
-</script>
+    <main>
+
+        <div class="usuario">
+            <h2>
+                Bem-vindo, <span id="nomeUsuario"></span>
+            </h2>
+
+            <p>
+                Perfil: <strong id="cargoUsuario"></strong>
+            </p>
+        </div>
+
+        <h2>Central de gerenciamento</h2>
+
+        <div class="grade">
+
+            <article class="modulo"
+                data-cargos="proprietario">
+
+                <div class="icone">👑</div>
+                <h3>Administracao</h3>
+                <p>Controle geral da barbearia.</p>
+
+                <button data-modulo="Administracao">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">🖥️</div>
+                <h3>Recepcao</h3>
+                <p>Controle dos atendimentos.</p>
+
+                <button data-modulo="Recepcao">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">💈</div>
+                <h3>Funcionarios</h3>
+                <p>Cadastro e gerenciamento da equipe.</p>
+
+                <button data-modulo="Funcionarios">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao,funcionario">
+
+                <div class="icone">📅</div>
+                <h3>Agenda inteligente</h3>
+                <p>Horarios e agendamentos.</p>
+
+                <button data-modulo="Agenda">
+                    ABRIR AGENDA
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">👥</div>
+                <h3>Clientes</h3>
+                <p>Cadastro e historico de clientes.</p>
+
+                <button data-modulo="Clientes">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario">
+
+                <div class="icone">💰</div>
+                <h3>Financeiro</h3>
+                <p>Receitas, despesas e resultados.</p>
+
+                <button data-modulo="Financeiro">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,funcionario">
+
+                <div class="icone">📊</div>
+                <h3>Comissoes</h3>
+                <p>Acompanhamento de comissoes.</p>
+
+                <button data-modulo="Comissoes">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">✂️</div>
+                <h3>Servicos e combos</h3>
+                <p>Servicos, precos e duracoes.</p>
+
+                <button data-modulo="Servicos">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">🎁</div>
+                <h3>Vale-presente</h3>
+                <p>Cartoes-presente e promocoes.</p>
+
+                <button data-modulo="Vale-presente">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario,recepcao">
+
+                <div class="icone">📱</div>
+                <h3>Agendamento online</h3>
+                <p>Gerenciamento de reservas online.</p>
+
+                <button data-modulo="Agendamento online">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario">
+
+                <div class="icone">📈</div>
+                <h3>Relatorios</h3>
+                <p>Desempenho e resultados.</p>
+
+                <button data-modulo="Relatorios">
+                    ACESSAR
+                </button>
+            </article>
+
+            <article class="modulo"
+                data-cargos="proprietario">
+
+                <div class="icone">⚙️</div>
+                <h3>Configuracoes</h3>
+                <p>Preferencias e permissoes.</p>
+
+                <button data-modulo="Configuracoes">
+                    ACESSAR
+                </button>
+            </article>
+
+        </div>
+
+        <section class="area-conteudo">
+            <h2 id="tituloModulo">Painel principal</h2>
+            <div id="conteudoModulo">
+                Selecione um modulo para continuar.
+            </div>
+        </section>
+
+    </main>
+
+    <footer>
+        BARBEARIA DON JK — Sistema de Gestao V1
+    </footer>
+
+</section>
+
+<script src="/app.js" defer></script>
 
 </body>
 </html>
