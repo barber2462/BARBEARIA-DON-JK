@@ -1,0 +1,171 @@
+
+-- BARBEARIA DON JK
+-- Banco de dados V1
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+-- Usuarios e permissoes
+CREATE TABLE IF NOT EXISTS usuarios (
+    id SERIAL PRIMARY KEY,
+    nome VARCHAR(150) NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    senha_hash TEXT NOT NULL,
+    cargo VARCHAR(30) NOT NULL
+        CHECK (cargo IN (
+            'proprietario',
+            'recepcao',
+            'funcionario'
+        )),
+    ativo BOOLEAN DEFAULT TRUE,
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Funcionarios
+CREATE TABLE IF NOT EXISTS funcionarios (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER UNIQUE REFERENCES usuarios(id),
+    nome VARCHAR(150) NOT NULL,
+    telefone VARCHAR(30),
+    especialidade VARCHAR(150),
+    comissao NUMERIC(5,2) DEFAULT 0
+        CHECK (comissao BETWEEN 0 AND 100),
+    ativo BOOLEAN DEFAULT TRUE
+);
+
+-- Clientes
+CREATE TABLE IF NOT EXISTS clientes (
+    id SERIAL PRIMARY KEY,
+    nome VARCHAR(150) NOT NULL,
+    telefone VARCHAR(30),
+    email VARCHAR(150),
+    nascimento DATE,
+    observacoes TEXT,
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Servicos e combos
+CREATE TABLE IF NOT EXISTS servicos (
+    id SERIAL PRIMARY KEY,
+    nome VARCHAR(150) NOT NULL,
+    descricao TEXT,
+    preco NUMERIC(10,2) NOT NULL
+        CHECK (preco >= 0),
+    duracao_minutos INTEGER NOT NULL
+        CHECK (duracao_minutos > 0),
+    ativo BOOLEAN DEFAULT TRUE
+);
+
+-- Horarios dos funcionarios
+CREATE TABLE IF NOT EXISTS horarios (
+    id SERIAL PRIMARY KEY,
+    funcionario_id INTEGER NOT NULL
+        REFERENCES funcionarios(id),
+    dia_semana INTEGER NOT NULL
+        CHECK (dia_semana BETWEEN 0 AND 6),
+    hora_inicio TIME NOT NULL,
+    hora_fim TIME NOT NULL,
+    ativo BOOLEAN DEFAULT TRUE,
+    CHECK (hora_fim > hora_inicio)
+);
+
+-- Agendamentos
+CREATE TABLE IF NOT EXISTS agendamentos (
+    id SERIAL PRIMARY KEY,
+    cliente_id INTEGER NOT NULL
+        REFERENCES clientes(id),
+    funcionario_id INTEGER NOT NULL
+        REFERENCES funcionarios(id),
+    servico_id INTEGER NOT NULL
+        REFERENCES servicos(id),
+    inicio TIMESTAMPTZ NOT NULL,
+    fim TIMESTAMPTZ NOT NULL,
+    valor NUMERIC(10,2) NOT NULL
+        CHECK (valor >= 0),
+    status VARCHAR(30) DEFAULT 'pendente'
+        CHECK (status IN (
+            'pendente',
+            'confirmado',
+            'em_atendimento',
+            'concluido',
+            'cancelado',
+            'faltou'
+        )),
+    observacoes TEXT,
+    criado_em TIMESTAMPTZ DEFAULT NOW(),
+    CHECK (fim > inicio),
+    EXCLUDE USING gist (
+        funcionario_id WITH =,
+        tstzrange(inicio, fim, '[)') WITH &&
+    ) WHERE (
+        status IN (
+            'pendente',
+            'confirmado',
+            'em_atendimento'
+        )
+    )
+);
+
+-- Controle financeiro
+CREATE TABLE IF NOT EXISTS financeiro (
+    id SERIAL PRIMARY KEY,
+    tipo VARCHAR(20) NOT NULL
+        CHECK (tipo IN ('receita', 'despesa')),
+    descricao TEXT NOT NULL,
+    valor NUMERIC(10,2) NOT NULL
+        CHECK (valor > 0),
+    forma_pagamento VARCHAR(50),
+    agendamento_id INTEGER
+        REFERENCES agendamentos(id),
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Comissoes dos funcionarios
+CREATE TABLE IF NOT EXISTS comissoes (
+    id SERIAL PRIMARY KEY,
+    funcionario_id INTEGER NOT NULL
+        REFERENCES funcionarios(id),
+    agendamento_id INTEGER UNIQUE NOT NULL
+        REFERENCES agendamentos(id),
+    valor NUMERIC(10,2) NOT NULL
+        CHECK (valor >= 0),
+    pago BOOLEAN DEFAULT FALSE,
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Vale-presente
+CREATE TABLE IF NOT EXISTS vale_presentes (
+    id SERIAL PRIMARY KEY,
+    codigo VARCHAR(50) UNIQUE NOT NULL,
+    comprador VARCHAR(150),
+    presenteado VARCHAR(150),
+    servico_id INTEGER REFERENCES servicos(id),
+    valor NUMERIC(10,2) NOT NULL
+        CHECK (valor >= 0),
+    validade DATE NOT NULL,
+    status VARCHAR(30) DEFAULT 'disponivel'
+        CHECK (status IN (
+            'disponivel',
+            'utilizado',
+            'cancelado'
+        )),
+    utilizado_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Historico de atividades
+CREATE TABLE IF NOT EXISTS atividades (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER REFERENCES usuarios(id),
+    acao TEXT NOT NULL,
+    criado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Indices para consultas
+CREATE INDEX IF NOT EXISTS idx_agenda_inicio
+    ON agendamentos(inicio);
+
+CREATE INDEX IF NOT EXISTS idx_clientes_telefone
+    ON clientes(telefone);
+
+CREATE INDEX IF NOT EXISTS idx_financeiro_data
+    ON financeiro(criado_em);
