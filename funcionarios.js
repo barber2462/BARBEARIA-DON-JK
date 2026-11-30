@@ -424,5 +424,95 @@ export function criarFuncionarios(pool) {
         }
     });
 
+    
+    // Redefinir senha de membro da equipe
+    router.patch("/:id/senha", async (req, res) => {
+        let client;
+
+        try {
+            if (req.operador.cargo !== "proprietario") {
+                return res.status(403).json({
+                    erro: "Somente o proprietario pode redefinir senhas."
+                });
+            }
+
+            const id = Number(req.params.id);
+            const { senha } = req.body || {};
+
+            if (
+                !Number.isSafeInteger(id) ||
+                id <= 0 ||
+                typeof senha !== "string" ||
+                senha.length < 12 ||
+                Buffer.byteLength(senha, "utf8") > 72
+            ) {
+                return res.status(400).json({
+                    erro: "Informe uma senha valida com no minimo 12 caracteres."
+                });
+            }
+
+            const senhaHash = await protegerSenha(senha);
+
+            client = await pool.connect();
+            await client.query("BEGIN");
+
+            const resultado = await client.query(
+                `UPDATE usuarios
+                 SET senha_hash = $1
+                 WHERE id = $2
+                   AND cargo IN ('funcionario', 'recepcao')
+                 RETURNING id, nome`,
+                [senhaHash, id]
+            );
+
+            if (!resultado.rowCount) {
+                await client.query("ROLLBACK");
+
+                return res.status(404).json({
+                    erro: "Usuario nao encontrado."
+                });
+            }
+
+            // Remover sessoes existentes
+            await client.query(
+                `DELETE FROM sessoes
+                 WHERE sess->'usuario'->>'id' = $1`,
+                [String(id)]
+            );
+
+            // Registrar alteracao administrativa
+            await client.query(
+                `INSERT INTO atividades
+                    (usuario_id, acao)
+                 VALUES ($1, $2)`,
+                [
+                    req.operador.id,
+                    "Redefinicao de senha do usuario ID " + id
+                ]
+            );
+
+            await client.query("COMMIT");
+
+            res.json({
+                sucesso: true,
+                mensagem: "Senha redefinida com sucesso."
+            });
+
+        } catch (erro) {
+            if (client) {
+                await client.query("ROLLBACK").catch(() => {});
+            }
+
+            console.error(erro.message);
+
+            res.status(500).json({
+                erro: "Erro ao redefinir senha."
+            });
+
+        } finally {
+            if (client) client.release();
+        }
+    });
+
     return router;
 }
