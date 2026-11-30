@@ -405,6 +405,16 @@ async function listarFuncionarios() {
                 );
             });
 
+                        const botaoEditar = document.createElement("button");
+
+            botaoEditar.textContent = "EDITAR CADASTRO";
+            botaoEditar.style.marginBottom = "10px";
+
+            botaoEditar.addEventListener("click", () => {
+                editarFuncionario(funcionario);
+            });
+
+            cartao.appendChild(botaoEditar);
             cartao.appendChild(botao);
             lista.appendChild(cartao);
         });
@@ -449,7 +459,116 @@ async function alterarStatus(id, ativo, botao) {
     }
 }
 
+
+function editarFuncionario(funcionario) {
+    abrirFuncionarios();
+
+    $("tituloModulo").textContent =
+        "Editar membro da equipe";
+
+    $("funcNome").value = funcionario.nome;
+    $("funcEmail").value = funcionario.email;
+    $("funcCargo").value = funcionario.cargo;
+    $("funcCargo").disabled = true;
+
+    $("funcTelefone").value =
+        funcionario.telefone || "";
+
+    $("funcEspecialidade").value =
+        funcionario.especialidade || "";
+
+    $("funcComissao").value =
+        funcionario.comissao || 0;
+
+    $("dadosFuncionario").hidden =
+        funcionario.cargo === "recepcao";
+
+    $("funcSenha").required = false;
+    $("funcSenha").disabled = true;
+    $("funcSenha").hidden = true;
+
+    document.querySelector(
+        'label[for="funcSenha"]'
+    ).hidden = true;
+
+    const formulario = $("formFuncionario");
+
+    formulario.removeEventListener(
+        "submit",
+        cadastrarFuncionario
+    );
+
+    const botao = $("salvarFuncionario");
+    botao.textContent = "SALVAR ALTERACOES";
+
+    const cancelar = document.createElement("button");
+
+    cancelar.type = "button";
+    cancelar.textContent = "CANCELAR EDICAO";
+    cancelar.style.margin = "10px";
+
+    cancelar.addEventListener("click", () => {
+        abrirFuncionarios();
+    });
+
+    botao.after(cancelar);
+
+    formulario.addEventListener("submit", async (evento) => {
+        evento.preventDefault();
+
+        const aviso = $("mensagemFuncionario");
+
+        const dados = {
+            nome: $("funcNome").value.trim(),
+            email: $("funcEmail").value.trim(),
+            telefone: $("funcTelefone").value.trim(),
+            especialidade: $("funcEspecialidade").value.trim(),
+            comissao: Number($("funcComissao").value || 0)
+        };
+
+        botao.disabled = true;
+        cancelar.disabled = true;
+
+        aviso.textContent = "Salvando alteracoes...";
+
+        try {
+            await api(
+                "/api/funcionarios/" +
+                funcionario.usuario_id,
+                "PUT",
+                dados
+            );
+
+            if (formulario.isConnected) {
+                abrirFuncionarios();
+
+                $("mensagemFuncionario").textContent =
+                    "Cadastro atualizado com sucesso!";
+            }
+
+        } catch (erro) {
+            if (formulario.isConnected) {
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
+                }
+            }
+
+        } finally {
+            botao.disabled = false;
+            cancelar.disabled = false;
+        }
+    });
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
 // ABERTURA DOS MODULOS
+
 
 function abrirModulo(nome) {
     if (!usuarioAtual) {
