@@ -1446,7 +1446,434 @@ async function abrirClientes() {
     await listarClientes();
 }
 
+// MODULO DE AGENDA INTELIGENTE
 
+async function abrirAgenda() {
+    $("tituloModulo").textContent = "Agenda inteligente";
+
+    const painel = $("conteudoModulo");
+
+    painel.innerHTML = `
+        <h3>Novo agendamento</h3>
+
+        <form id="formAgenda">
+            <label>Cliente</label>
+            <select id="agendaCliente" required></select>
+
+            <label>Barbeiro</label>
+            <select id="agendaFuncionario" required></select>
+
+            <label>Servico</label>
+            <select id="agendaServico" required></select>
+
+            <p id="agendaValor"></p>
+
+            <label>Data do atendimento</label>
+            <input type="date" id="agendaData" required>
+
+            <label>Horario disponivel</label>
+            <select id="agendaHorario" required></select>
+
+            <label>Observacoes</label>
+            <textarea id="agendaObservacoes"
+                maxlength="5000"></textarea>
+
+            <button type="submit" id="agendaSalvar" disabled>
+                CONFIRMAR AGENDAMENTO
+            </button>
+        </form>
+
+        <p id="agendaAviso" role="status"></p>
+
+        <hr>
+
+        <h3>Agendamentos do dia</h3>
+
+        <label>Consultar data</label>
+        <input type="date" id="agendaConsulta">
+
+        <button type="button" id="agendaAtualizar">
+            ATUALIZAR AGENDA
+        </button>
+
+        <p id="agendaAvisoLista"></p>
+        <div id="agendaLista"></div>
+    `;
+
+    const formulario = $("formAgenda");
+    const cliente = $("agendaCliente");
+    const funcionario = $("agendaFuncionario");
+    const servico = $("agendaServico");
+    const data = $("agendaData");
+    const horario = $("agendaHorario");
+    const consulta = $("agendaConsulta");
+    const aviso = $("agendaAviso");
+    const avisoLista = $("agendaAvisoLista");
+    const lista = $("agendaLista");
+    const salvar = $("agendaSalvar");
+
+    let servicos = [];
+    let versaoHorarios = 0;
+    let versaoLista = 0;
+    let salvando = false;
+
+    const fuso = "America/Manaus";
+
+    const hoje = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: fuso,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+
+    data.value = hoje;
+    data.min = hoje;
+    consulta.value = hoje;
+
+    function moeda(valor) {
+        return Number(valor).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL"
+        });
+    }
+
+    function hora(valor) {
+        return new Date(valor).toLocaleTimeString("pt-BR", {
+            timeZone: fuso,
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    }
+
+    function preencher(campo, itens, mensagem) {
+        campo.replaceChildren(new Option(mensagem, ""));
+
+        itens.forEach(item => {
+            campo.add(
+                new Option(item.nome, String(item.id))
+            );
+        });
+    }
+
+    function tratarErro(erro, destino) {
+        destino.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+        }
+    }
+
+    async function carregarHorarios() {
+        const versao = ++versaoHorarios;
+
+        salvar.disabled = true;
+
+        horario.replaceChildren(
+            new Option("Selecione um horario", "")
+        );
+
+        const escolhido = servicos.find(
+            item => String(item.id) === servico.value
+        );
+
+        $("agendaValor").textContent = escolhido
+            ? moeda(escolhido.preco) + " | " +
+              escolhido.duracao_minutos + " minutos"
+            : "";
+
+        if (
+            !funcionario.value ||
+            !servico.value ||
+            !data.value
+        ) return;
+
+        aviso.textContent = "Consultando horarios...";
+
+        try {
+            const parametros = new URLSearchParams({
+                funcionario_id: funcionario.value,
+                servico_id: servico.value,
+                data: data.value
+            });
+
+            const horarios = await api(
+                "/api/agendamentos/disponibilidade?" +
+                parametros.toString()
+            );
+
+            if (
+                !formulario.isConnected ||
+                versao !== versaoHorarios
+            ) return;
+
+            horarios.forEach(item => {
+                horario.add(
+                    new Option(item.horario, item.horario)
+                );
+            });
+
+            aviso.textContent = horarios.length
+                ? "Selecione um horario disponivel."
+                : "Nenhum horario disponivel.";
+
+        } catch (erro) {
+            if (
+                formulario.isConnected &&
+                versao === versaoHorarios
+            ) tratarErro(erro, aviso);
+        }
+    }
+
+    function adicionarTexto(elemento, texto) {
+        const p = document.createElement("p");
+        p.textContent = texto;
+        elemento.appendChild(p);
+    }
+
+    async function listarAgenda() {
+        const versao = ++versaoLista;
+
+        lista.replaceChildren();
+        avisoLista.textContent = "Carregando agenda...";
+
+        try {
+            const registros = await api(
+                "/api/agendamentos?data=" +
+                encodeURIComponent(consulta.value)
+            );
+
+            if (
+                !lista.isConnected ||
+                versao !== versaoLista
+            ) return;
+
+            avisoLista.textContent = registros.length
+                ? "Agendamentos encontrados: " + registros.length
+                : "Nenhum agendamento nesta data.";
+
+            registros.forEach(item => {
+                const card = document.createElement("div");
+
+                card.style.cssText = `
+                    border: 1px solid #806c30;
+                    border-radius: 12px;
+                    padding: 20px;
+                    margin: 15px 0;
+                `;
+
+                const titulo = document.createElement("h3");
+
+                titulo.textContent =
+                    hora(item.inicio) + " - " + hora(item.fim);
+
+                card.appendChild(titulo);
+
+                adicionarTexto(card, "Cliente: " + item.cliente);
+                adicionarTexto(card, "Barbeiro: " + item.funcionario);
+                adicionarTexto(card, "Servico: " + item.servico);
+                adicionarTexto(card, "Valor: " + moeda(item.valor));
+
+                adicionarTexto(
+                    card,
+                    "Status: " +
+                    item.status.replaceAll("_", " ").toUpperCase()
+                );
+
+                if (item.observacoes) {
+                    adicionarTexto(
+                        card,
+                        "Observacoes: " + item.observacoes
+                    );
+                }
+
+                const acoes = {
+                    pendente: [
+                        ["confirmado", "CONFIRMAR"],
+                        ["cancelado", "CANCELAR"]
+                    ],
+                    confirmado: [
+                        ["em_atendimento", "INICIAR ATENDIMENTO"],
+                        ["cancelado", "CANCELAR"],
+                        ["faltou", "CLIENTE FALTOU"]
+                    ],
+                    em_atendimento: [
+                        ["concluido", "CONCLUIR ATENDIMENTO"]
+                    ]
+                };
+
+                (acoes[item.status] || []).forEach(acao => {
+                    const botao = document.createElement("button");
+
+                    botao.type = "button";
+                    botao.textContent = acao[1];
+                    botao.style.marginTop = "10px";
+
+                    if (
+                        ["em_atendimento", "faltou", "concluido"]
+                            .includes(acao[0]) &&
+                        new Date(item.inicio).getTime() > Date.now()
+                    ) {
+                        botao.disabled = true;
+                    }
+
+                    botao.addEventListener("click", async () => {
+                        if (
+                            !confirm("Confirmar: " + acao[1] + "?")
+                        ) return;
+
+                        const botoes = card.querySelectorAll("button");
+                        const estados = Array.from(
+                            botoes, b => b.disabled
+                        );
+
+                        botoes.forEach(b => b.disabled = true);
+
+                        try {
+                            await api(
+                                "/api/agendamentos/" +
+                                item.id + "/status",
+                                "PATCH",
+                                { status: acao[0] }
+                            );
+
+                            if (!lista.isConnected) return;
+
+                            await listarAgenda();
+                            await carregarHorarios();
+
+                        } catch (erro) {
+                            tratarErro(erro, avisoLista);
+
+                            botoes.forEach((b, i) => {
+                                b.disabled = estados[i];
+                            });
+                        }
+                    });
+
+                    card.appendChild(botao);
+                });
+
+                lista.appendChild(card);
+            });
+
+        } catch (erro) {
+            if (
+                lista.isConnected &&
+                versao === versaoLista
+            ) tratarErro(erro, avisoLista);
+        }
+    }
+
+    funcionario.addEventListener("change", carregarHorarios);
+    servico.addEventListener("change", carregarHorarios);
+    data.addEventListener("change", carregarHorarios);
+
+    horario.addEventListener("change", () => {
+        salvar.disabled = salvando || !horario.value;
+    });
+
+    consulta.addEventListener("change", listarAgenda);
+
+    $("agendaAtualizar").addEventListener(
+        "click", listarAgenda
+    );
+
+    formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+
+        if (salvando || !horario.value) return;
+
+        salvando = true;
+        salvar.disabled = true;
+
+        const dados = {
+            cliente_id: Number(cliente.value),
+            funcionario_id: Number(funcionario.value),
+            servico_id: Number(servico.value),
+            data: data.value,
+            horario: horario.value,
+            observacoes: $("agendaObservacoes").value
+        };
+
+        const campos = formulario.querySelectorAll(
+            "input, select, textarea"
+        );
+
+        campos.forEach(campo => campo.disabled = true);
+
+        aviso.textContent = "Salvando agendamento...";
+
+        try {
+            await api("/api/agendamentos", "POST", dados);
+
+            if (!formulario.isConnected) return;
+
+            $("agendaObservacoes").value = "";
+            consulta.value = dados.data;
+
+            await listarAgenda();
+            await carregarHorarios();
+
+            aviso.textContent =
+                "Agendamento realizado com sucesso!";
+
+        } catch (erro) {
+            if (!formulario.isConnected) return;
+
+            if (erro.status === 409) {
+                await carregarHorarios();
+            }
+
+            tratarErro(erro, aviso);
+
+        } finally {
+            salvando = false;
+
+            campos.forEach(campo => campo.disabled = false);
+
+            salvar.disabled = !horario.value;
+        }
+    });
+
+    aviso.textContent = "Carregando dados...";
+
+    try {
+        const [clientes, equipe, catalogo] = await Promise.all([
+            api("/api/clientes"),
+            api("/api/funcionarios"),
+            api("/api/servicos")
+        ]);
+
+        if (!formulario.isConnected) return;
+
+        servicos = catalogo.filter(item => item.ativo);
+
+        preencher(cliente, clientes, "Selecione o cliente");
+
+        preencher(
+            funcionario,
+            equipe.filter(item => item.ativo),
+            "Selecione o barbeiro"
+        );
+
+        preencher(servico, servicos, "Selecione o servico");
+
+        aviso.textContent = "";
+
+        await listarAgenda();
+
+    } catch (erro) {
+        if (formulario.isConnected) {
+            tratarErro(erro, aviso);
+        }
+    }
+
+    if (formulario.isConnected) {
+        $("tituloModulo").scrollIntoView({
+            behavior: "smooth"
+        });
+    }
+}
 // ABERTURA DOS MODULOS
 
 
@@ -1456,7 +1883,10 @@ function abrirModulo(nome) {
         mostrarLogin();
         return;
     }
-
+if (["Agenda", "Agenda inteligente", "Agenda Inteligente", "Agendamentos"].includes(nome)) {
+    abrirAgenda();
+    return;
+}
     if (nome === "Clientes") {
         abrirClientes();
         return;
