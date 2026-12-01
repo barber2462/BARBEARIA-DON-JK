@@ -15,7 +15,7 @@ import { criarHorarios } from "./horarios.js";
 import { criarServicos } from "./servicos.js";
 
 import { criarClientes } from "./clientes.js";
-
+import { criarAgendamentos } from "./agendamentos.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const production = process.env.NODE_ENV === "production";
@@ -143,7 +143,7 @@ app.use("/api/horarios", criarHorarios(pool));
 app.use("/api/servicos", criarServicos(pool));
 
 app.use("/api/clientes", criarClientes(pool));
-
+app.use("/api/agendamentos", criarAgendamentos(pool));
 // JavaScript da interface
 app.get("/app.js", (req, res) => {
     res.sendFile(path.join(__dirname, "app.js"));
