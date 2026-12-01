@@ -1550,7 +1550,7 @@ async function abrirAgenda() {
 
         itens.forEach(item => {
             campo.add(
-                new Option(item.nome, String(item.id))
+                new Option(item.nome, String(item.funcionario_id ?? item.id))
             );
         });
     }
