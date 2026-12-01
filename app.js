@@ -1142,6 +1142,311 @@ async function abrirServicos() {
     await listar();
 }
 
+// MODULO DE CLIENTES
+
+async function abrirClientes() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) return;
+
+    $("tituloModulo").textContent = "Gerenciamento de clientes";
+
+    $("conteudoModulo").innerHTML = `
+        <h3>Cadastrar cliente</h3>
+
+        <form id="formCliente">
+
+            <label for="cliNome">Nome completo</label>
+            <input id="cliNome" maxlength="150" required>
+
+            <label for="cliTelefone">Telefone / WhatsApp</label>
+            <input id="cliTelefone" type="tel" maxlength="30">
+
+            <label for="cliEmail">E-mail</label>
+            <input id="cliEmail" type="email" maxlength="150">
+
+            <label for="cliNascimento">Data de nascimento</label>
+            <input id="cliNascimento" type="date"
+                min="1900-01-01">
+
+            <label for="cliObservacoes">
+                Observacoes e preferencias de corte
+            </label>
+
+            <textarea id="cliObservacoes"
+                maxlength="5000"
+                rows="4"
+                style="
+                    width:100%;
+                    padding:14px;
+                    box-sizing:border-box;
+                    background:#101010;
+                    color:white;
+                    border:1px solid #555;
+                    border-radius:8px;
+                    margin-bottom:20px;
+                "></textarea>
+
+            <button type="submit" id="salvarCliente">
+                CADASTRAR CLIENTE
+            </button>
+
+            <button type="button" id="cancelarCliente" hidden>
+                CANCELAR EDICAO
+            </button>
+
+        </form>
+
+        <p id="avisoCliente" role="status"></p>
+
+        <hr style="
+            border:0;
+            border-top:1px solid #806820;
+            margin:30px 0;
+        ">
+
+        <h3>Clientes cadastrados</h3>
+
+        <label for="buscarCliente">Pesquisar cliente</label>
+
+        <input id="buscarCliente"
+            maxlength="150"
+            placeholder="Nome, telefone ou e-mail">
+
+        <button type="button" id="botaoBuscarCliente">
+            PESQUISAR
+        </button>
+
+        <p id="totalClientes" role="status"></p>
+
+        <div id="listaClientes" class="grade"></div>
+    `;
+
+    let idEdicao = null;
+    let consultaAtual = 0;
+    let salvando = false;
+
+    const formulario = $("formCliente");
+    const salvar = $("salvarCliente");
+    const cancelar = $("cancelarCliente");
+    const aviso = $("avisoCliente");
+    const lista = $("listaClientes");
+    const total = $("totalClientes");
+    const busca = $("buscarCliente");
+
+    const hoje = new Date();
+
+    $("cliNascimento").max =
+        hoje.getFullYear() + "-" +
+        String(hoje.getMonth() + 1).padStart(2, "0") + "-" +
+        String(hoje.getDate()).padStart(2, "0");
+
+    function limparFormulario() {
+        idEdicao = null;
+        formulario.reset();
+        salvar.textContent = "CADASTRAR CLIENTE";
+        cancelar.hidden = true;
+    }
+
+    cancelar.addEventListener("click", () => {
+        limparFormulario();
+        aviso.textContent = "";
+    });
+
+    function tratarErro(erro) {
+        if (!formulario.isConnected) return;
+
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+    }
+
+    async function listarClientes() {
+        const consulta = ++consultaAtual;
+
+        total.textContent = "Carregando clientes...";
+
+        try {
+            const clientes = await api(
+                "/api/clientes?busca=" +
+                encodeURIComponent(busca.value.trim())
+            );
+
+            if (
+                !lista.isConnected ||
+                consulta !== consultaAtual
+            ) return;
+
+            lista.replaceChildren();
+
+            if (!clientes.length) {
+                total.textContent = "Nenhum cliente encontrado.";
+                return;
+            }
+
+            total.textContent =
+                "Clientes encontrados: " + clientes.length +
+                (clientes.length === 200
+                    ? " (limite da consulta)"
+                    : "");
+
+            clientes.forEach(cliente => {
+                const cartao = document.createElement("article");
+                cartao.className = "modulo";
+
+                const nome = document.createElement("h3");
+                nome.textContent = cliente.nome;
+                cartao.appendChild(nome);
+
+                const nascimento = cliente.nascimento
+                    ? String(cliente.nascimento).slice(0, 10)
+                        .split("-").reverse().join("/")
+                    : "Nao informado";
+
+                const informacoes = [
+                    "Telefone: " +
+                        (cliente.telefone || "Nao informado"),
+
+                    "E-mail: " +
+                        (cliente.email || "Nao informado"),
+
+                    "Nascimento: " + nascimento,
+
+                    "Observacoes: " +
+                        (cliente.observacoes || "Nenhuma")
+                ];
+
+                informacoes.forEach(texto => {
+                    const p = document.createElement("p");
+                    p.textContent = texto;
+                    p.style.overflowWrap = "anywhere";
+                    cartao.appendChild(p);
+                });
+
+                const editar = document.createElement("button");
+
+                editar.type = "button";
+                editar.textContent = "EDITAR CLIENTE";
+
+                editar.addEventListener("click", () => {
+                    if (salvando) return;
+
+                    idEdicao = cliente.id;
+
+                    $("cliNome").value = cliente.nome;
+                    $("cliTelefone").value = cliente.telefone || "";
+                    $("cliEmail").value = cliente.email || "";
+
+                    $("cliNascimento").value = cliente.nascimento
+                        ? String(cliente.nascimento).slice(0, 10)
+                        : "";
+
+                    $("cliObservacoes").value =
+                        cliente.observacoes || "";
+
+                    salvar.textContent = "SALVAR ALTERACOES";
+                    cancelar.hidden = false;
+                    aviso.textContent = "";
+
+                    formulario.scrollIntoView({
+                        behavior: "smooth"
+                    });
+                });
+
+                cartao.appendChild(editar);
+                lista.appendChild(cartao);
+            });
+
+        } catch (erro) {
+            if (
+                !lista.isConnected ||
+                consulta !== consultaAtual
+            ) return;
+
+            total.textContent = "Erro ao consultar clientes.";
+            tratarErro(erro);
+        }
+    }
+
+    $("botaoBuscarCliente").addEventListener(
+        "click",
+        listarClientes
+    );
+
+    busca.addEventListener("keydown", evento => {
+        if (evento.key === "Enter") {
+            evento.preventDefault();
+            listarClientes();
+        }
+    });
+
+    formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+
+        if (salvando) return;
+
+        const dados = {
+            nome: $("cliNome").value.trim(),
+            telefone: $("cliTelefone").value.trim(),
+            email: $("cliEmail").value.trim(),
+            nascimento: $("cliNascimento").value,
+            observacoes: $("cliObservacoes").value.trim()
+        };
+
+        if (!dados.nome) {
+            aviso.textContent = "Informe o nome do cliente.";
+            return;
+        }
+
+        salvando = true;
+        salvar.disabled = true;
+        cancelar.disabled = true;
+
+        aviso.textContent = "Salvando cliente...";
+
+        try {
+            await api(
+                idEdicao
+                    ? "/api/clientes/" + idEdicao
+                    : "/api/clientes",
+
+                idEdicao ? "PUT" : "POST",
+
+                dados
+            );
+
+            if (!formulario.isConnected) return;
+
+            limparFormulario();
+
+            aviso.textContent = "Cliente salvo com sucesso!";
+
+            busca.value = "";
+
+            await listarClientes();
+
+        } catch (erro) {
+            tratarErro(erro);
+
+        } finally {
+            salvando = false;
+            salvar.disabled = false;
+            cancelar.disabled = false;
+        }
+    });
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+
+    await listarClientes();
+}
+
+
 // ABERTURA DOS MODULOS
 
 
@@ -1151,6 +1456,12 @@ function abrirModulo(nome) {
         mostrarLogin();
         return;
     }
+
+    if (nome === "Clientes") {
+        abrirClientes();
+        return;
+    }
+
 
     if (["Servicos", "Serviços", "Servicos e combos", "Serviços e combos"].includes(nome)) {
         abrirServicos();
