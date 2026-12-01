@@ -918,6 +918,230 @@ async function configurarHorarios(funcionario) {
     });
 }
 
+ // MODULO DE SERVICOS
+
+async function abrirServicos() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) return;
+
+    const proprietario =
+        usuarioAtual.cargo === "proprietario";
+
+    $("tituloModulo").textContent = "Servicos e combos";
+
+    $("conteudoModulo").innerHTML = `
+        <div id="areaCadastroServico" ${proprietario ? "" : "hidden"}>
+            <h3>Cadastrar servico</h3>
+
+            <form id="formServico">
+                <label>Nome do servico</label>
+                <input id="servNome" maxlength="150" required>
+
+                <label>Descricao</label>
+                <input id="servDescricao" maxlength="2000">
+
+                <label>Preco (R$)</label>
+                <input id="servPreco" type="number"
+                    min="0" max="99999999.99"
+                    step="0.01" required>
+
+                <label>Duracao em minutos</label>
+                <input id="servDuracao" type="number"
+                    min="1" max="1440" step="1" required>
+
+                <button id="salvarServico" type="submit">
+                    CADASTRAR SERVICO
+                </button>
+
+                <button id="cancelarServico" type="button" hidden>
+                    CANCELAR EDICAO
+                </button>
+            </form>
+        </div>
+
+        <p id="avisoServico" role="status"></p>
+
+        <h3>Servicos cadastrados</h3>
+
+        <div id="listaServicos" class="grade"></div>
+    `;
+
+    let idEdicao = null;
+
+    const formulario = $("formServico");
+    const aviso = $("avisoServico");
+    const lista = $("listaServicos");
+    const salvar = $("salvarServico");
+    const cancelar = $("cancelarServico");
+
+    function limparFormulario() {
+        idEdicao = null;
+        formulario.reset();
+        salvar.textContent = "CADASTRAR SERVICO";
+        cancelar.hidden = true;
+    }
+
+    cancelar.addEventListener("click", limparFormulario);
+
+    async function listar() {
+        try {
+            const servicos = await api("/api/servicos");
+
+            if (!lista.isConnected) return;
+
+            lista.replaceChildren();
+
+            if (!servicos.length) {
+                lista.textContent = "Nenhum servico cadastrado.";
+                return;
+            }
+
+            servicos.forEach(servico => {
+                const cartao = document.createElement("article");
+                cartao.className = "modulo";
+
+                const titulo = document.createElement("h3");
+                titulo.textContent = servico.nome;
+                cartao.appendChild(titulo);
+
+                const informacoes = [
+                    servico.descricao || "",
+                    "Preco: " + Number(servico.preco)
+                        .toLocaleString("pt-BR", {
+                            style: "currency",
+                            currency: "BRL"
+                        }),
+                    "Duracao: " + servico.duracao_minutos + " minutos",
+                    "Status: " + (servico.ativo ? "ATIVO" : "INATIVO")
+                ];
+
+                informacoes.forEach(texto => {
+                    const p = document.createElement("p");
+                    p.textContent = texto;
+                    cartao.appendChild(p);
+                });
+
+                if (proprietario) {
+                    const editar = document.createElement("button");
+                    editar.type = "button";
+                    editar.textContent = "EDITAR SERVICO";
+                    editar.style.marginBottom = "10px";
+
+                    editar.addEventListener("click", () => {
+                        idEdicao = servico.id;
+
+                        $("servNome").value = servico.nome;
+                        $("servDescricao").value = servico.descricao || "";
+                        $("servPreco").value = servico.preco;
+                        $("servDuracao").value = servico.duracao_minutos;
+
+                        salvar.textContent = "SALVAR ALTERACOES";
+                        cancelar.hidden = false;
+
+                        formulario.scrollIntoView({
+                            behavior: "smooth"
+                        });
+                    });
+
+                    const status = document.createElement("button");
+                    status.type = "button";
+
+                    status.textContent = servico.ativo
+                        ? "DESATIVAR SERVICO"
+                        : "ATIVAR SERVICO";
+
+                    status.addEventListener("click", async () => {
+                        if (!confirm("Confirma a alteracao de status?")) return;
+
+                        status.disabled = true;
+
+                        try {
+                            await api(
+                                "/api/servicos/" + servico.id + "/status",
+                                "PATCH",
+                                { ativo: !servico.ativo }
+                            );
+
+                            aviso.textContent = "Status atualizado!";
+                            await listar();
+
+                        } catch (erro) {
+                            aviso.textContent = erro.message;
+
+                            if (erro.status === 401) {
+                                mostrarLogin();
+                            }
+                        } finally {
+                            status.disabled = false;
+                        }
+                    });
+
+                    cartao.append(editar, status);
+                }
+
+                lista.appendChild(cartao);
+            });
+
+        } catch (erro) {
+            aviso.textContent = erro.message;
+
+            if (erro.status === 401) {
+                mostrarLogin();
+            }
+        }
+    }
+
+    if (proprietario) {
+        formulario.addEventListener("submit", async evento => {
+            evento.preventDefault();
+
+            const dados = {
+                nome: $("servNome").value.trim(),
+                descricao: $("servDescricao").value.trim(),
+                preco: Number($("servPreco").value),
+                duracao_minutos: Number($("servDuracao").value)
+            };
+
+            salvar.disabled = true;
+            cancelar.disabled = true;
+
+            try {
+                await api(
+                    idEdicao
+                        ? "/api/servicos/" + idEdicao
+                        : "/api/servicos",
+                    idEdicao ? "PUT" : "POST",
+                    dados
+                );
+
+                limparFormulario();
+
+                aviso.textContent = "Servico salvo com sucesso!";
+
+                await listar();
+
+            } catch (erro) {
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                }
+            } finally {
+                salvar.disabled = false;
+                cancelar.disabled = false;
+            }
+        });
+    }
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+
+    await listar();
+}
+
 // ABERTURA DOS MODULOS
 
 
@@ -925,6 +1149,11 @@ async function configurarHorarios(funcionario) {
 function abrirModulo(nome) {
     if (!usuarioAtual) {
         mostrarLogin();
+        return;
+    }
+
+    if (["Servicos", "Serviços", "Servicos e combos", "Serviços e combos"].includes(nome)) {
+        abrirServicos();
         return;
     }
 
