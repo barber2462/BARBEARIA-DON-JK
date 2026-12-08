@@ -376,64 +376,97 @@ await client.query(`
 
     // Alterar status do atendimento
     router.patch("/:id/status", async (req, res) => {
-        try {
-            const id = Number(req.params.id);
-            const { status } = req.body || {};
+    let client;
 
-            const transicoes = {
-                confirmado: ["pendente"],
-                em_atendimento: ["confirmado"],
-                concluido: ["em_atendimento"],
-                cancelado: ["pendente", "confirmado"],
-                faltou: ["confirmado"]
-            };
+    try {
+        const id = Number(req.params.id);
+        const { status } = req.body || {};
 
-            if (
-                !idValido(id) ||
-                typeof status !== "string" ||
-                !Object.hasOwn(transicoes, status)
-            ) {
-                return res.status(400).json({
-                    erro: "Status invalido."
-                });
-            }
+        const transicoes = {
+            confirmado: ["pendente"],
+            em_atendimento: ["confirmado"],
+            concluido: ["em_atendimento"],
+            cancelado: ["pendente", "confirmado"],
+            faltou: ["confirmado"]
+        };
 
-            const resultado = await pool.query(
-                `UPDATE agendamentos
-                 SET status = $1
-                 WHERE id = $2
-                 AND status = ANY($3::varchar[])
-                 AND (
-                    $1 NOT IN (
-                        'em_atendimento',
-                        'concluido',
-                        'faltou'
-                    )
-                    OR inicio <= NOW()
-                 )
-                 RETURNING *`,
-                [status, id, transicoes[status]]
-            );
-
-            if (!resultado.rowCount) {
-                return res.status(409).json({
-                    erro: "Alteracao de status nao permitida."
-                });
-            }
-
-            res.json({
-                sucesso: true,
-                agendamento: resultado.rows[0]
-            });
-
-        } catch (erro) {
-            console.error(erro.message);
-
-            res.status(500).json({
-                erro: "Erro ao atualizar atendimento."
+        if (
+            !idValido(id) ||
+            typeof status !== "string" ||
+            !Object.hasOwn(transicoes, status)
+        ) {
+            return res.status(400).json({
+                erro: "Status invalido."
             });
         }
-    });
 
+        client = await pool.connect();
+
+        await client.query("BEGIN");
+
+        const resultado = await client.query(
+            `UPDATE agendamentos
+             SET status = $1
+             WHERE id = $2
+             AND status = ANY($3::varchar[])
+             AND (
+                $1 NOT IN (
+                    'em_atendimento',
+                    'concluido',
+                    'faltou'
+                )
+                OR inicio <= NOW()
+             )
+             RETURNING *`,
+            [status, id, transicoes[status]]
+        );
+
+        if (!resultado.rowCount) {
+            await client.query("ROLLBACK");
+
+            return res.status(409).json({
+                erro: "Alteracao de status nao permitida."
+            });
+        }
+
+        // Remover lembretes de atendimentos encerrados
+        if (
+            ["cancelado", "concluido", "faltou"]
+                .includes(status)
+        ) {
+            await client.query(
+                `DELETE FROM notificacoes
+                 WHERE agendamento_id = $1
+                 AND tipo = 'lembrete'
+                 AND lida = FALSE`,
+                [id]
+            );
+        }
+
+        await client.query("COMMIT");
+
+        res.json({
+            sucesso: true,
+            agendamento: resultado.rows[0]
+        });
+
+    } catch (erro) {
+        if (client) {
+            await client.query("ROLLBACK")
+                .catch(() => {});
+        }
+
+        console.error(erro.message);
+
+        res.status(500).json({
+            erro: "Erro ao atualizar atendimento."
+        });
+
+    } finally {
+        if (client) {
+            client.release();
+        }
+    }
+});
     return router;
 }
