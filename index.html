@@ -292,11 +292,50 @@ footer {
             <p>Sistema de gerenciamento profissional</p>
         </div>
 
-        <button id="botaoSair">SAIR</button>
+        <div style="display:flex; align-items:center; gap:12px;">
+
+    <button type="button"
+        id="botaoNotificacoes"
+        aria-label="Notificações"
+        aria-expanded="false"
+        style="position:relative;">
+
+        🔔
+
+        <span id="contadorNotificacoes"
+            style="background:#dc2626;
+            color:white;
+            border-radius:50%;
+            padding:3px 7px;"
+            hidden>0</span>
+
+    </button>
+
+    <button id="botaoSair">SAIR</button>
+
+</div>
     </header>
 
     <main>
+<section id="centralNotificacoes"
+    class="usuario"
+    hidden>
 
+    <h2>🔔 Central de notificações</h2>
+
+    <p id="statusNotificacoes" role="status">
+        Carregando notificações...
+    </p>
+
+    <div id="listaNotificacoes"></div>
+
+    <button type="button"
+        id="fecharNotificacoes"
+        style="margin-top:15px;">
+        FECHAR NOTIFICAÇÕES
+    </button>
+
+</section>
         <div class="usuario">
             <h2>
                 Bem-vindo, <span id="nomeUsuario"></span>
