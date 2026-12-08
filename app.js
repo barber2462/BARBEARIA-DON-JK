@@ -1928,3 +1928,189 @@ document.addEventListener("DOMContentLoaded", () => {
 
     verificarSessao();
 });
+// AUTENTICACAO V2 - MOSTRAR E OCULTAR SENHA
+
+document.addEventListener("DOMContentLoaded", () => {
+    const campoSenha = $("senha");
+    const botaoMostrar = $("mostrarSenha");
+
+    if (campoSenha && botaoMostrar) {
+        botaoMostrar.addEventListener("click", () => {
+            const mostrar = campoSenha.type === "password";
+
+            campoSenha.type = mostrar ? "text" : "password";
+
+            botaoMostrar.textContent = mostrar
+                ? "OCULTAR SENHA"
+                : "MOSTRAR SENHA";
+        });
+    }
+});
+
+// AUTENTICACAO V2 - RECUPERAR SENHA
+
+document.addEventListener("DOMContentLoaded", () => {
+    const botao = $("esqueciSenha");
+    const email = $("email");
+    const mensagem = $("mensagem");
+
+    if (!botao || !email || !mensagem) return;
+
+    botao.addEventListener("click", async () => {
+        if (!email.value.trim() || !email.checkValidity()) {
+            mensagem.textContent = "Informe seu e-mail cadastrado.";
+            email.focus();
+            return;
+        }
+
+        botao.disabled = true;
+        mensagem.textContent = "Solicitando recuperacao...";
+
+        try {
+            const resultado = await api(
+                "/api/auth/esqueci-senha",
+                "POST",
+                { email: email.value.trim() }
+            );
+
+            mensagem.textContent = resultado.mensagem ||
+                "Confira sua caixa de e-mail.";
+
+        } catch (erro) {
+            mensagem.textContent = erro.message;
+        } finally {
+            botao.disabled = false;
+        }
+    });
+});
+
+// AUTENTICACAO V2 - REDEFINIR SENHA
+
+document.addEventListener("DOMContentLoaded", () => {
+    const parametros = new URLSearchParams(
+        window.location.hash.slice(1)
+    );
+
+    const token = parametros.get("recuperar");
+
+    if (!token) return;
+
+    history.replaceState(null, "", location.pathname);
+
+    const tela = document.createElement("div");
+
+    tela.style.cssText = `
+        position:fixed;
+        inset:0;
+        z-index:99999;
+        background:#101010;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:20px;
+        overflow:auto;
+    `;
+
+    tela.innerHTML = `
+        <div style="width:100%;max-width:420px;
+            background:#1b1b1b;padding:30px;
+            border:1px solid #d4af37;border-radius:15px;">
+
+            <h2 style="color:#d4af37;text-align:center;">
+                BARBEARIA DON JK
+            </h2>
+
+            <h3 style="color:white;text-align:center;">
+                Redefinir senha
+            </h3>
+
+            <form id="formRecuperacao">
+                <label for="novaSenhaV2">Nova senha</label>
+
+                <input type="password"
+                    id="novaSenhaV2"
+                    autocomplete="new-password"
+                    minlength="12"
+                    required>
+
+                <label for="confirmarSenhaV2">
+                    Confirmar nova senha
+                </label>
+
+                <input type="password"
+                    id="confirmarSenhaV2"
+                    autocomplete="new-password"
+                    minlength="12"
+                    required>
+
+                <p style="color:#aaa;">
+                    Utilize pelo menos 12 caracteres.
+                </p>
+
+                <button type="submit"
+                    id="salvarSenhaV2"
+                    class="botao-entrar">
+                    SALVAR NOVA SENHA
+                </button>
+
+                <p id="mensagemRecuperacao"
+                    role="status"
+                    style="color:#d4af37;">
+                </p>
+
+                <a href="/" style="color:#d4af37;">
+                    Voltar ao login
+                </a>
+            </form>
+        </div>
+    `;
+
+    document.body.appendChild(tela);
+
+    $("formRecuperacao").addEventListener(
+        "submit", async (evento) => {
+            evento.preventDefault();
+
+            const senha = $("novaSenhaV2").value;
+            const confirmarSenha = $("confirmarSenhaV2").value;
+            const mensagem = $("mensagemRecuperacao");
+            const botao = $("salvarSenhaV2");
+
+            if (senha !== confirmarSenha) {
+                mensagem.textContent = "As senhas nao coincidem.";
+                return;
+            }
+
+            if (senha.length < 12 ||
+                new TextEncoder().encode(senha).length > 72) {
+                mensagem.textContent = "Senha fora dos requisitos.";
+                return;
+            }
+
+            botao.disabled = true;
+            mensagem.textContent = "Salvando nova senha...";
+
+            try {
+                await api(
+                    "/api/auth/redefinir-senha",
+                    "POST",
+                    { token, senha, confirmarSenha }
+                );
+
+                $("novaSenhaV2").value = "";
+                $("confirmarSenhaV2").value = "";
+
+                mensagem.textContent =
+                    "Senha redefinida com sucesso!";
+
+                setTimeout(() => {
+                    window.location.replace("/");
+                }, 2500);
+
+            } catch (erro) {
+                mensagem.textContent = erro.message;
+                botao.disabled = false;
+            }
+        }
+    );
+});
