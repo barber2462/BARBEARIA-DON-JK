@@ -2114,3 +2114,151 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     );
 });
+
+// CENTRAL DE NOTIFICACOES INTELIGENTES
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    const painel = $("painel");
+    const sino = $("botaoNotificacoes");
+    const contador = $("contadorNotificacoes");
+    const central = $("centralNotificacoes");
+    const lista = $("listaNotificacoes");
+    const status = $("statusNotificacoes");
+    const fechar = $("fecharNotificacoes");
+
+    if (!painel || !sino || !contador ||
+        !central || !lista || !status || !fechar) {
+        return;
+    }
+
+    let carregando = false;
+
+    async function atualizarNotificacoes() {
+
+        if (painel.hidden || carregando) return;
+
+        carregando = true;
+
+        try {
+
+            const notificacoes = await api(
+                "/api/notificacoes",
+                "GET"
+            );
+
+            if (painel.hidden) return;
+
+            const naoLidas = notificacoes.filter(
+                n => !n.lida
+            ).length;
+
+            contador.textContent = naoLidas;
+            contador.hidden = naoLidas === 0;
+
+            lista.replaceChildren();
+
+            status.textContent = notificacoes.length
+                ? naoLidas + " notificacoes nao lidas."
+                : "Nenhuma notificacao no momento.";
+
+            notificacoes.forEach(n => {
+
+                const cartao = document.createElement("div");
+
+                cartao.style.cssText = `
+                    background:#101010;
+                    border:1px solid #d4af37;
+                    border-radius:10px;
+                    padding:15px;
+                    margin-bottom:12px;
+                    opacity:${n.lida ? "0.65" : "1"};
+                `;
+
+                const titulo = document.createElement("h3");
+
+                titulo.textContent = n.titulo;
+                titulo.style.color = "#d4af37";
+
+                const mensagem = document.createElement("p");
+
+                mensagem.textContent = n.mensagem;
+
+                const horario = document.createElement("small");
+
+                horario.textContent = new Date(
+                    n.programada_para
+                ).toLocaleString("pt-BR", {
+                    timeZone: "America/Manaus"
+                });
+
+                cartao.append(titulo, mensagem, horario);
+
+                lista.appendChild(cartao);
+
+            });
+
+        } catch (erro) {
+
+            status.textContent =
+                "Nao foi possivel carregar as notificacoes.";
+
+        } finally {
+
+            carregando = false;
+
+        }
+
+    }
+
+    sino.addEventListener("click", () => {
+
+        central.hidden = !central.hidden;
+
+        sino.setAttribute(
+            "aria-expanded",
+            String(!central.hidden)
+        );
+
+        if (!central.hidden) {
+            atualizarNotificacoes();
+        }
+
+    });
+
+    fechar.addEventListener("click", () => {
+
+        central.hidden = true;
+
+        sino.setAttribute("aria-expanded", "false");
+
+    });
+
+    const observarPainel = new MutationObserver(() => {
+
+        if (!painel.hidden) {
+
+            atualizarNotificacoes();
+
+        } else {
+
+            central.hidden = true;
+            contador.hidden = true;
+            contador.textContent = "0";
+            lista.replaceChildren();
+            sino.setAttribute("aria-expanded", "false");
+
+        }
+
+    });
+
+    observarPainel.observe(painel, {
+        attributes: true,
+        attributeFilter: ["hidden"]
+    });
+
+    atualizarNotificacoes();
+
+    setInterval(atualizarNotificacoes, 30000);
+
+});
