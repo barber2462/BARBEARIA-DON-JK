@@ -198,3 +198,41 @@ CREATE INDEX IF NOT EXISTS idx_recuperacao_usuario
 
 CREATE INDEX IF NOT EXISTS idx_recuperacao_expiracao
     ON recuperacao_senhas(expira_em);
+-- CENTRAL DE NOTIFICACOES
+
+CREATE TABLE IF NOT EXISTS notificacoes (
+    id SERIAL PRIMARY KEY,
+
+    usuario_id INTEGER NOT NULL
+        REFERENCES usuarios(id) ON DELETE CASCADE,
+
+    agendamento_id INTEGER
+        REFERENCES agendamentos(id) ON DELETE CASCADE,
+
+    tipo VARCHAR(50) NOT NULL,
+
+    titulo VARCHAR(150) NOT NULL,
+
+    mensagem TEXT NOT NULL,
+
+    lida BOOLEAN NOT NULL DEFAULT FALSE,
+
+    programada_para TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    criada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    lida_em TIMESTAMPTZ,
+
+    chave_evento VARCHAR(200) NOT NULL,
+
+    UNIQUE (usuario_id, chave_evento)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notificacoes_usuario
+    ON notificacoes(usuario_id, lida);
+
+CREATE INDEX IF NOT EXISTS idx_notificacoes_programadas
+    ON notificacoes(programada_para);
+
+CREATE INDEX IF NOT EXISTS idx_notificacoes_agendamento
+    ON notificacoes(agendamento_id);
