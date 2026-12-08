@@ -2193,7 +2193,34 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
 
                 cartao.append(titulo, mensagem, horario);
+if (!n.lida) {
+    const botaoLer = document.createElement("button");
 
+    botaoLer.type = "button";
+    botaoLer.textContent = "MARCAR COMO LIDA";
+    botaoLer.style.display = "block";
+    botaoLer.style.marginTop = "12px";
+
+    botaoLer.addEventListener("click", async () => {
+        botaoLer.disabled = true;
+
+        try {
+            await api(
+                `/api/notificacoes/${n.id}/ler`,
+                "PATCH",
+                {}
+            );
+
+            await atualizarNotificacoes();
+
+        } catch (erro) {
+            alert(erro.message);
+            botaoLer.disabled = false;
+        }
+    });
+
+    cartao.appendChild(botaoLer);
+}
                 lista.appendChild(cartao);
 
             });
