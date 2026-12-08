@@ -104,7 +104,8 @@ app.use(session({
     }
 }));
 
-// Atualizar permissoes da sessao
+
+// Atualizar permissoes e validar versao da sessao
 app.use("/api", async (req, res, next) => {
     if (!req.session.usuario) {
         return next();
@@ -112,29 +113,41 @@ app.use("/api", async (req, res, next) => {
 
     try {
         const resultado = await pool.query(
-            `SELECT id, nome, cargo
+            `SELECT id, nome, cargo, versao_sessao
              FROM usuarios
              WHERE id = $1 AND ativo = TRUE`,
             [req.session.usuario.id]
         );
 
-        if (!resultado.rows.length) {
+        const usuario = resultado.rows[0];
+
+        if (
+            !usuario ||
+            req.session.versao_sessao !== usuario.versao_sessao
+        ) {
             return req.session.destroy(() => {
                 res.clearCookie("jk.sid", { path: "/" });
 
                 res.status(401).json({
-                    erro: "Usuario inativo ou inexistente."
+                    erro: "Sessao encerrada. Faca login novamente."
                 });
             });
         }
 
-        req.session.usuario = resultado.rows[0];
+        req.session.usuario = {
+            id: usuario.id,
+            nome: usuario.nome,
+            cargo: usuario.cargo
+        };
+
         next();
 
     } catch (erro) {
         next(erro);
     }
 });
+
+
 
 // Autenticacao
 app.use("/api/auth", criarAuth(pool));
