@@ -296,8 +296,55 @@ export function criarAgendamentos(pool) {
                     erro: "Horario indisponivel ou dados invalidos."
                 });
             }
-
+// Gerar notificacoes da nova reserva
+await client.query(`
+    INSERT INTO notificacoes (
+        usuario_id,
+        agendamento_id,
+        tipo,
+        titulo,
+        mensagem,
+        programada_para,
+        chave_evento
+    )
+    SELECT
+        u.id,
+        a.id,
+        n.tipo,
+        n.titulo,
+        n.mensagem,
+        n.programada_para,
+        n.tipo || ':' || a.id::text
+    FROM agendamentos a
+    JOIN funcionarios f
+        ON f.id = a.funcionario_id
+    JOIN usuarios u
+        ON u.ativo = TRUE
+        AND (
+            u.cargo IN ('proprietario', 'recepcao')
+            OR u.id = f.usuario_id
+        )
+    CROSS JOIN LATERAL (
+        VALUES
+        (
+            'nova_reserva',
+            'Nova reserva',
+            'Um novo atendimento foi agendado.',
+            NOW()
+        ),
+        (
+            'lembrete',
+            'Atendimento proximo',
+            'Voce tem um atendimento em breve.',
+            a.inicio - INTERVAL '15 minutes'
+        )
+    ) AS n(tipo, titulo, mensagem, programada_para)
+    WHERE a.id = $1
+    ON CONFLICT (usuario_id, chave_evento)
+    DO NOTHING
+`, [resultado.rows[0].id]);
             await client.query("COMMIT");
+            
 
             res.status(201).json({
                 sucesso: true,
