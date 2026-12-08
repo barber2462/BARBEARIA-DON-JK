@@ -1,451 +1,1930 @@
 
-import express from "express";
-import bcrypt from "bcryptjs";
-import rateLimit from "express-rate-limit";
-import crypto from "node:crypto";
-import { enviarEmailRecuperacao } from "./email.js";
+"use strict";
 
-function gerarHashToken(token) {
-    return crypto
-        .createHash("sha256")
-        .update(token)
-        .digest("hex");
+const $ = (id) => document.getElementById(id);
+
+let usuarioAtual = null;
+
+async function api(url, metodo = "GET", dados) {
+    const opcoes = {
+        method: metodo,
+        credentials: "same-origin",
+        headers: {
+            "Content-Type": "application/json"
+        }
+    };
+
+    if (dados !== undefined) {
+        opcoes.body = JSON.stringify(dados);
+    }
+
+    const resposta = await fetch(url, opcoes);
+    const resultado = await resposta.json();
+
+    if (!resposta.ok) {
+        const erro = new Error(
+            resultado.erro || "Erro de comunicacao."
+        );
+        erro.status = resposta.status;
+        throw erro;
+    }
+
+    return resultado;
 }
 
-function emailValido(email) {
-    return typeof email === "string" &&
-        email.trim().length <= 150 &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+function mensagem(texto) {
+    $("mensagem").textContent = texto;
 }
 
-function senhaValida(senha) {
-    return typeof senha === "string" &&
-        senha.length >= 12 &&
-        Buffer.byteLength(senha, "utf8") <= 72;
+function limparModulo() {
+    $("tituloModulo").textContent = "Painel principal";
+    $("conteudoModulo").textContent =
+        "Selecione um modulo para continuar.";
 }
 
-export function criarAuth(pool) {
-    const router = express.Router();
+function mostrarLogin() {
+    usuarioAtual = null;
+    limparModulo();
+    $("login").hidden = false;
+    $("painel").hidden = true;
+}
 
-    const limiteLogin = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 10,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-            erro: "Muitas tentativas. Tente novamente em 15 minutos."
+function mostrarPainel(usuario) {
+    usuarioAtual = usuario;
+
+    limparModulo();
+
+    $("login").hidden = true;
+    $("painel").hidden = false;
+    $("nomeUsuario").textContent = usuario.nome;
+
+    const cargos = {
+        proprietario: "Proprietario",
+        recepcao: "Recepcao",
+        funcionario: "Funcionario"
+    };
+
+    $("cargoUsuario").textContent =
+        cargos[usuario.cargo] || usuario.cargo;
+
+    document.querySelectorAll("[data-cargos]")
+        .forEach((elemento) => {
+            const permitidos =
+                elemento.dataset.cargos.split(",");
+
+            elemento.hidden =
+                !permitidos.includes(usuario.cargo);
+        });
+}
+
+async function entrar(evento) {
+    evento.preventDefault();
+
+    const email = $("email").value.trim();
+    const senha = $("senha").value;
+    const botao = $("botaoEntrar");
+
+    botao.disabled = true;
+    mensagem("Verificando acesso...");
+
+    try {
+        const resultado = await api(
+            "/api/auth/login",
+            "POST",
+            { email, senha }
+        );
+
+        $("senha").value = "";
+        mensagem("");
+        mostrarPainel(resultado.usuario);
+
+    } catch (erro) {
+        mensagem(erro.message);
+
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function sair() {
+    try {
+        await api("/api/auth/logout", "POST", {});
+
+        mostrarLogin();
+        mensagem("Sessao encerrada.");
+
+    } catch (erro) {
+        alert(erro.message);
+    }
+}
+
+async function verificarSessao() {
+    try {
+        const resultado = await api("/api/auth/sessao");
+
+        mostrarPainel(resultado.usuario);
+
+    } catch (erro) {
+        mostrarLogin();
+
+        if (erro.status !== 401) {
+            mensagem("Servidor indisponivel. Tente novamente.");
         }
+    }
+}
+
+// MODULO DE FUNCIONARIOS
+
+function abrirFuncionarios() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) {
+        return;
+    }
+
+    $("tituloModulo").textContent =
+        "Gerenciamento de funcionarios";
+
+    $("conteudoModulo").innerHTML = `
+        <h3>Cadastrar membro da equipe</h3>
+
+        <form id="formFuncionario" autocomplete="off">
+
+            <label for="funcNome">Nome completo</label>
+            <input id="funcNome"
+                maxlength="150" required>
+
+            <label for="funcEmail">E-mail de acesso</label>
+            <input id="funcEmail"
+                type="email"
+                maxlength="150"
+                autocomplete="off" required>
+
+            <label for="funcSenha">Senha individual</label>
+            <input id="funcSenha"
+                type="password"
+                minlength="12"
+                maxlength="72"
+                autocomplete="new-password"
+                placeholder="Minimo de 12 caracteres"
+                required>
+
+            <label for="funcCargo">Cargo</label>
+
+            <select id="funcCargo" style="
+                width:100%;
+                padding:14px;
+                margin-bottom:20px;
+                background:#101010;
+                color:white;
+                border:1px solid #555;
+                border-radius:8px;
+                font-size:16px;
+            ">
+                <option value="funcionario">
+                    Funcionario
+                </option>
+            </select>
+
+            <div id="dadosFuncionario">
+
+                <label for="funcTelefone">Telefone</label>
+                <input id="funcTelefone"
+                    type="tel" maxlength="30">
+
+                <label for="funcEspecialidade">
+                    Especialidade
+                </label>
+                <input id="funcEspecialidade"
+                    maxlength="150"
+                    placeholder="Ex: Barbeiro">
+
+                <label for="funcComissao">
+                    Comissao (%)
+                </label>
+                <input id="funcComissao"
+                    type="number"
+                    min="0" max="100"
+                    step="0.01" value="0">
+
+            </div>
+
+            <button type="submit" id="salvarFuncionario">
+                CADASTRAR MEMBRO DA EQUIPE
+            </button>
+
+            <p id="mensagemFuncionario"
+                role="status"
+                style="color:#d4af37"></p>
+
+        </form>
+
+        <hr style="
+            border:0;
+            border-top:1px solid #806820;
+            margin:30px 0;
+        ">
+
+        <h3>Equipe cadastrada</h3>
+
+        <button id="atualizarEquipe" type="button">
+            ATUALIZAR LISTA
+        </button>
+
+        <p id="mensagemEquipe" role="status"></p>
+
+        <div id="listaFuncionarios"
+            class="grade"></div>
+    `;
+
+    if (usuarioAtual.cargo === "proprietario") {
+        const opcao = document.createElement("option");
+        opcao.value = "recepcao";
+        opcao.textContent = "Recepcionista";
+        $("funcCargo").appendChild(opcao);
+    }
+
+    $("funcCargo").addEventListener("change", () => {
+        $("dadosFuncionario").hidden =
+            $("funcCargo").value === "recepcao";
     });
 
-    const limiteRecuperacao = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 5,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-            erro: "Muitas solicitacoes. Aguarde 15 minutos."
-        }
+    $("formFuncionario").addEventListener(
+        "submit",
+        cadastrarFuncionario
+    );
+
+    $("atualizarEquipe").addEventListener(
+        "click",
+        listarFuncionarios
+    );
+
+    listarFuncionarios();
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
     });
+}
 
-    const limiteRedefinicao = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 10,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-            erro: "Muitas tentativas. Aguarde 15 minutos."
+async function cadastrarFuncionario(evento) {
+    evento.preventDefault();
+
+    const formulario = $("formFuncionario");
+    const botao = $("salvarFuncionario");
+    const aviso = $("mensagemFuncionario");
+
+    const cargo = $("funcCargo").value;
+
+    const dados = {
+        nome: $("funcNome").value.trim(),
+        email: $("funcEmail").value.trim(),
+        senha: $("funcSenha").value,
+        cargo,
+        telefone: cargo === "funcionario"
+            ? $("funcTelefone").value.trim() : "",
+        especialidade: cargo === "funcionario"
+            ? $("funcEspecialidade").value.trim() : "",
+        comissao: cargo === "funcionario"
+            ? Number($("funcComissao").value || 0) : 0
+    };
+
+    botao.disabled = true;
+    aviso.textContent = "Cadastrando...";
+
+    try {
+        await api(
+            "/api/funcionarios",
+            "POST",
+            dados
+        );
+
+        formulario.reset();
+
+        if (!formulario.isConnected) return;
+
+        $("dadosFuncionario").hidden = false;
+
+        aviso.textContent =
+            "Cadastro realizado com sucesso!";
+
+        await listarFuncionarios();
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401 && formulario.isConnected) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
         }
-    });
 
-    // LOGIN
-    router.post("/login", limiteLogin, async (req, res) => {
-        try {
-            const { email, senha } = req.body || {};
+    } finally {
+        dados.senha = "";
+        botao.disabled = false;
+    }
+}
 
-            if (
-                !emailValido(email) ||
-                typeof senha !== "string" ||
-                !senha ||
-                Buffer.byteLength(senha, "utf8") > 72
-            ) {
-                return res.status(400).json({
-                    erro: "Informe email e senha validos."
-                });
+async function listarFuncionarios() {
+    const lista = $("listaFuncionarios");
+    const aviso = $("mensagemEquipe");
+
+    if (!lista || !aviso) return;
+
+    lista.replaceChildren();
+    aviso.textContent = "Carregando equipe...";
+
+    try {
+        const equipe = await api("/api/funcionarios");
+
+        if (!lista.isConnected) return;
+
+        lista.replaceChildren();
+
+        if (!equipe.length) {
+            aviso.textContent =
+                "Nenhum membro da equipe cadastrado.";
+            return;
+        }
+
+        aviso.textContent =
+            "Total de membros: " + equipe.length;
+
+        equipe.forEach((funcionario) => {
+            const cartao = document.createElement("article");
+            cartao.className = "modulo";
+
+            const nome = document.createElement("h3");
+            nome.textContent = funcionario.nome;
+            cartao.appendChild(nome);
+
+            const informacoes = [
+                "E-mail: " + funcionario.email,
+                "Cargo: " + (
+                    funcionario.cargo === "recepcao"
+                    ? "Recepcionista"
+                    : "Funcionario"
+                ),
+                "Status: " + (
+                    funcionario.ativo
+                    ? "ATIVO"
+                    : "INATIVO"
+                )
+            ];
+
+            if (funcionario.cargo === "funcionario") {
+                informacoes.push(
+                    "Telefone: " +
+                    (funcionario.telefone || "Nao informado"),
+
+                    "Especialidade: " +
+                    (funcionario.especialidade || "Nao informada"),
+
+                    "Comissao: " +
+                    Number(funcionario.comissao || 0)
+                        .toLocaleString("pt-BR") + "%"
+                );
             }
 
-            const resultado = await pool.query(
-                `SELECT id, nome, email, senha_hash,
-                        cargo, versao_sessao
-                 FROM usuarios
-                 WHERE email = $1 AND ativo = TRUE`,
-                [email.trim().toLowerCase()]
+            informacoes.forEach((texto) => {
+                const p = document.createElement("p");
+                p.textContent = texto;
+                cartao.appendChild(p);
+            });
+
+            const botao = document.createElement("button");
+
+            botao.textContent = funcionario.ativo
+                ? "DESATIVAR CONTA"
+                : "ATIVAR CONTA";
+
+            botao.addEventListener("click", async () => {
+                await alterarStatus(
+                    funcionario.usuario_id,
+                    !funcionario.ativo,
+                    botao
+                );
+            });
+
+                        const botaoEditar = document.createElement("button");
+
+            botaoEditar.textContent = "EDITAR CADASTRO";
+            botaoEditar.style.marginBottom = "10px";
+
+            botaoEditar.addEventListener("click", () => {
+                editarFuncionario(funcionario);
+            });
+
+            
+            cartao.appendChild(botaoEditar);
+
+            if (usuarioAtual.cargo === "proprietario") {
+                const botaoSenha = document.createElement("button");
+
+                botaoSenha.type = "button";
+                botaoSenha.textContent = "REDEFINIR SENHA";
+                botaoSenha.style.marginBottom = "10px";
+
+                botaoSenha.addEventListener("click", () => {
+                    redefinirSenhaFuncionario(funcionario);
+                });
+
+                cartao.appendChild(botaoSenha);
+            }
+
+            const botaoHorarios = document.createElement("button");
+
+            botaoHorarios.type = "button";
+            botaoHorarios.textContent = "CONFIGURAR HORÁRIOS";
+            botaoHorarios.style.marginBottom = "10px";
+
+            botaoHorarios.addEventListener("click", () => {
+                configurarHorarios(funcionario);
+            });
+
+            cartao.appendChild(botaoHorarios);
+
+
+            cartao.appendChild(botao);
+            lista.appendChild(cartao);
+        });
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401 && lista.isConnected) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+    }
+}
+
+async function alterarStatus(id, ativo, botao) {
+    const confirmado = confirm(
+        ativo
+            ? "Deseja ativar esta conta?"
+            : "Deseja desativar esta conta?"
+    );
+
+    if (!confirmado) return;
+
+    botao.disabled = true;
+
+    try {
+        await api(
+            "/api/funcionarios/" + id + "/status",
+            "PATCH",
+            { ativo }
+        );
+
+        if (botao.isConnected) {
+            await listarFuncionarios();
+        }
+
+    } catch (erro) {
+        alert(erro.message);
+
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+
+function editarFuncionario(funcionario) {
+    abrirFuncionarios();
+
+    $("tituloModulo").textContent =
+        "Editar membro da equipe";
+
+    $("funcNome").value = funcionario.nome;
+    $("funcEmail").value = funcionario.email;
+    $("funcCargo").value = funcionario.cargo;
+    $("funcCargo").disabled = true;
+
+    $("funcTelefone").value =
+        funcionario.telefone || "";
+
+    $("funcEspecialidade").value =
+        funcionario.especialidade || "";
+
+    $("funcComissao").value =
+        funcionario.comissao || 0;
+
+    $("dadosFuncionario").hidden =
+        funcionario.cargo === "recepcao";
+
+    $("funcSenha").required = false;
+    $("funcSenha").disabled = true;
+    $("funcSenha").hidden = true;
+
+    document.querySelector(
+        'label[for="funcSenha"]'
+    ).hidden = true;
+
+    const formulario = $("formFuncionario");
+
+    formulario.removeEventListener(
+        "submit",
+        cadastrarFuncionario
+    );
+
+    const botao = $("salvarFuncionario");
+    botao.textContent = "SALVAR ALTERACOES";
+
+    const cancelar = document.createElement("button");
+
+    cancelar.type = "button";
+    cancelar.textContent = "CANCELAR EDICAO";
+    cancelar.style.margin = "10px";
+
+    cancelar.addEventListener("click", () => {
+        abrirFuncionarios();
+    });
+
+    botao.after(cancelar);
+
+    formulario.addEventListener("submit", async (evento) => {
+        evento.preventDefault();
+
+        const aviso = $("mensagemFuncionario");
+
+        const dados = {
+            nome: $("funcNome").value.trim(),
+            email: $("funcEmail").value.trim(),
+            telefone: $("funcTelefone").value.trim(),
+            especialidade: $("funcEspecialidade").value.trim(),
+            comissao: Number($("funcComissao").value || 0)
+        };
+
+        botao.disabled = true;
+        cancelar.disabled = true;
+
+        aviso.textContent = "Salvando alteracoes...";
+
+        try {
+            await api(
+                "/api/funcionarios/" +
+                funcionario.usuario_id,
+                "PUT",
+                dados
             );
 
-            const usuario = resultado.rows[0];
+            if (formulario.isConnected) {
+                abrirFuncionarios();
 
-            if (!usuario || !(await bcrypt.compare(
-                senha,
-                usuario.senha_hash
-            ))) {
-                return res.status(401).json({
-                    erro: "Email ou senha incorretos."
-                });
+                $("mensagemFuncionario").textContent =
+                    "Cadastro atualizado com sucesso!";
             }
 
-            req.session.regenerate((erro) => {
-                if (erro) {
-                    return res.status(500).json({
-                        erro: "Falha ao iniciar sessao."
-                    });
+        } catch (erro) {
+            if (formulario.isConnected) {
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
+                }
+            }
+
+        } finally {
+            botao.disabled = false;
+            cancelar.disabled = false;
+        }
+    });
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+
+function redefinirSenhaFuncionario(funcionario) {
+    if (usuarioAtual?.cargo !== "proprietario") {
+        return;
+    }
+
+    $("tituloModulo").textContent = "Redefinir senha";
+
+    const area = $("conteudoModulo");
+
+    area.innerHTML = `
+        <h3>Redefinir senha individual</h3>
+        <p id="nomeRedefinicao"></p>
+
+        <form id="formRedefinirSenha">
+            <label for="novaSenha">Nova senha</label>
+            <input
+                id="novaSenha"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+            >
+
+            <label for="confirmarSenha">Confirmar nova senha</label>
+            <input
+                id="confirmarSenha"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+            >
+
+            <button type="submit" id="salvarNovaSenha">
+                SALVAR NOVA SENHA
+            </button>
+
+            <button type="button" id="cancelarNovaSenha">
+                CANCELAR
+            </button>
+
+            <p id="avisoNovaSenha" role="status"></p>
+        </form>
+    `;
+
+    $("nomeRedefinicao").textContent =
+        funcionario.nome;
+
+    $("cancelarNovaSenha").addEventListener(
+        "click",
+        abrirFuncionarios
+    );
+
+    $("formRedefinirSenha").addEventListener(
+        "submit",
+        async (evento) => {
+            evento.preventDefault();
+
+            const senha = $("novaSenha").value;
+            const confirmar = $("confirmarSenha").value;
+            const aviso = $("avisoNovaSenha");
+            const botao = $("salvarNovaSenha");
+            const cancelar = $("cancelarNovaSenha");
+
+            if (senha.length < 12) {
+                aviso.textContent =
+                    "A senha deve ter no minimo 12 caracteres.";
+                return;
+            }
+
+            if (new TextEncoder().encode(senha).length > 72) {
+                aviso.textContent = "Senha muito longa.";
+                return;
+            }
+
+            if (senha !== confirmar) {
+                aviso.textContent =
+                    "As senhas nao coincidem.";
+                return;
+            }
+
+            if (!confirm("Confirma a redefinicao da senha?")) {
+                return;
+            }
+
+            botao.disabled = true;
+            cancelar.disabled = true;
+            aviso.textContent = "Redefinindo senha...";
+
+            try {
+                await api(
+                    "/api/funcionarios/" +
+                    funcionario.usuario_id +
+                    "/senha",
+                    "PATCH",
+                    { senha }
+                );
+
+                abrirFuncionarios();
+
+                $("mensagemFuncionario").textContent =
+                    "Senha redefinida com sucesso!";
+
+            } catch (erro) {
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
                 }
 
-                req.session.usuario = {
-                    id: usuario.id,
-                    nome: usuario.nome,
-                    cargo: usuario.cargo
+            } finally {
+                botao.disabled = false;
+                cancelar.disabled = false;
+            }
+        }
+    );
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+async function configurarHorarios(funcionario) {
+    const id = Number(funcionario.funcionario_id);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        alert("Funcionario invalido.");
+        return;
+    }
+
+    const dias = [
+        "Domingo",
+        "Segunda-feira",
+        "Terca-feira",
+        "Quarta-feira",
+        "Quinta-feira",
+        "Sexta-feira",
+        "Sabado"
+    ];
+
+    $("tituloModulo").textContent =
+        "Horarios - " + funcionario.nome;
+
+    const conteudo = $("conteudoModulo");
+    conteudo.replaceChildren();
+
+    const aviso = document.createElement("p");
+    aviso.textContent = "Carregando horarios...";
+    conteudo.appendChild(aviso);
+
+    try {
+        const horarios = await api(
+            "/api/horarios/" + id
+        );
+
+        if (!aviso.isConnected) return;
+
+        aviso.textContent =
+            "Configure os dias e periodos de trabalho.";
+
+        const formulario = document.createElement("form");
+        const periodos = [];
+
+        dias.forEach((dia, indice) => {
+            const bloco = document.createElement("div");
+
+            bloco.style.padding = "15px";
+            bloco.style.marginBottom = "15px";
+            bloco.style.border = "1px solid #80651c";
+            bloco.style.borderRadius = "10px";
+
+            const titulo = document.createElement("h3");
+            titulo.textContent = dia;
+            bloco.appendChild(titulo);
+
+            const existentes = horarios.filter(
+                h => Number(h.dia_semana) === indice
+            );
+
+            function adicionarPeriodo(horario) {
+                const linha = document.createElement("div");
+
+                const inicio = document.createElement("input");
+                inicio.type = "time";
+                inicio.required = true;
+                inicio.value = horario
+                    ? horario.hora_inicio.slice(0, 5)
+                    : "09:00";
+
+                const fim = document.createElement("input");
+                fim.type = "time";
+                fim.required = true;
+                fim.value = horario
+                    ? horario.hora_fim.slice(0, 5)
+                    : "18:00";
+
+                const remover = document.createElement("button");
+                remover.type = "button";
+                remover.textContent = "REMOVER PERIODO";
+
+                const periodo = {
+                    dia: indice,
+                    inicio,
+                    fim,
+                    linha
                 };
 
-                req.session.versao_sessao =
-                    usuario.versao_sessao;
+                periodos.push(periodo);
 
-                req.session.save((erro) => {
-                    if (erro) {
-                        return res.status(500).json({
-                            erro: "Falha ao salvar sessao."
-                        });
+                remover.addEventListener("click", () => {
+                    const posicao = periodos.indexOf(periodo);
+                    if (posicao >= 0) {
+                        periodos.splice(posicao, 1);
                     }
-
-                    res.json({
-                        sucesso: true,
-                        usuario: req.session.usuario
-                    });
+                    linha.remove();
                 });
+
+                const labelInicio = document.createElement("label");
+                labelInicio.textContent = "Entrada";
+                labelInicio.appendChild(inicio);
+
+                const labelFim = document.createElement("label");
+                labelFim.textContent = "Saida";
+                labelFim.appendChild(fim);
+
+                linha.append(
+                    labelInicio,
+                    labelFim,
+                    remover
+                );
+
+                bloco.appendChild(linha);
+            }
+
+            existentes.forEach(adicionarPeriodo);
+
+            const adicionar = document.createElement("button");
+            adicionar.type = "button";
+            adicionar.textContent = "ADICIONAR HORARIO";
+            adicionar.style.marginTop = "10px";
+
+            adicionar.addEventListener("click", () => {
+                if (periodos.length >= 28) {
+                    alert("Limite de periodos atingido.");
+                    return;
+                }
+
+                adicionarPeriodo(null);
+            });
+
+            bloco.appendChild(adicionar);
+            formulario.appendChild(bloco);
+        });
+
+        const salvar = document.createElement("button");
+        salvar.type = "submit";
+        salvar.textContent = "SALVAR HORARIOS";
+
+        const voltar = document.createElement("button");
+        voltar.type = "button";
+        voltar.textContent = "VOLTAR";
+        voltar.style.marginTop = "10px";
+
+        voltar.addEventListener("click", () => {
+            abrirModulo("Funcionarios");
+        });
+
+        formulario.append(salvar, voltar);
+        conteudo.appendChild(formulario);
+
+        formulario.addEventListener("submit", async evento => {
+            evento.preventDefault();
+
+            const dados = periodos.map(p => ({
+                dia_semana: p.dia,
+                hora_inicio: p.inicio.value,
+                hora_fim: p.fim.value
+            }));
+
+            salvar.disabled = true;
+            voltar.disabled = true;
+
+            try {
+                const resultado = await api(
+                    "/api/horarios/" + id,
+                    "PUT",
+                    { horarios: dados }
+                );
+
+                aviso.textContent = resultado.mensagem;
+                alert(resultado.mensagem);
+
+            } catch (erro) {
+                aviso.textContent = erro.message;
+                alert(erro.message);
+
+                if (erro.status === 401) {
+                    mostrarLogin();
+                    mensagem("Entre novamente.");
+                }
+
+            } finally {
+                salvar.disabled = false;
+                voltar.disabled = false;
+            }
+        });
+
+    } catch (erro) {
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
+        }
+    }
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+ // MODULO DE SERVICOS
+
+async function abrirServicos() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) return;
+
+    const proprietario =
+        usuarioAtual.cargo === "proprietario";
+
+    $("tituloModulo").textContent = "Servicos e combos";
+
+    $("conteudoModulo").innerHTML = `
+        <div id="areaCadastroServico" ${proprietario ? "" : "hidden"}>
+            <h3>Cadastrar servico</h3>
+
+            <form id="formServico">
+                <label>Nome do servico</label>
+                <input id="servNome" maxlength="150" required>
+
+                <label>Descricao</label>
+                <input id="servDescricao" maxlength="2000">
+
+                <label>Preco (R$)</label>
+                <input id="servPreco" type="number"
+                    min="0" max="99999999.99"
+                    step="0.01" required>
+
+                <label>Duracao em minutos</label>
+                <input id="servDuracao" type="number"
+                    min="1" max="1440" step="1" required>
+
+                <button id="salvarServico" type="submit">
+                    CADASTRAR SERVICO
+                </button>
+
+                <button id="cancelarServico" type="button" hidden>
+                    CANCELAR EDICAO
+                </button>
+            </form>
+        </div>
+
+        <p id="avisoServico" role="status"></p>
+
+        <h3>Servicos cadastrados</h3>
+
+        <div id="listaServicos" class="grade"></div>
+    `;
+
+    let idEdicao = null;
+
+    const formulario = $("formServico");
+    const aviso = $("avisoServico");
+    const lista = $("listaServicos");
+    const salvar = $("salvarServico");
+    const cancelar = $("cancelarServico");
+
+    function limparFormulario() {
+        idEdicao = null;
+        formulario.reset();
+        salvar.textContent = "CADASTRAR SERVICO";
+        cancelar.hidden = true;
+    }
+
+    cancelar.addEventListener("click", limparFormulario);
+
+    async function listar() {
+        try {
+            const servicos = await api("/api/servicos");
+
+            if (!lista.isConnected) return;
+
+            lista.replaceChildren();
+
+            if (!servicos.length) {
+                lista.textContent = "Nenhum servico cadastrado.";
+                return;
+            }
+
+            servicos.forEach(servico => {
+                const cartao = document.createElement("article");
+                cartao.className = "modulo";
+
+                const titulo = document.createElement("h3");
+                titulo.textContent = servico.nome;
+                cartao.appendChild(titulo);
+
+                const informacoes = [
+                    servico.descricao || "",
+                    "Preco: " + Number(servico.preco)
+                        .toLocaleString("pt-BR", {
+                            style: "currency",
+                            currency: "BRL"
+                        }),
+                    "Duracao: " + servico.duracao_minutos + " minutos",
+                    "Status: " + (servico.ativo ? "ATIVO" : "INATIVO")
+                ];
+
+                informacoes.forEach(texto => {
+                    const p = document.createElement("p");
+                    p.textContent = texto;
+                    cartao.appendChild(p);
+                });
+
+                if (proprietario) {
+                    const editar = document.createElement("button");
+                    editar.type = "button";
+                    editar.textContent = "EDITAR SERVICO";
+                    editar.style.marginBottom = "10px";
+
+                    editar.addEventListener("click", () => {
+                        idEdicao = servico.id;
+
+                        $("servNome").value = servico.nome;
+                        $("servDescricao").value = servico.descricao || "";
+                        $("servPreco").value = servico.preco;
+                        $("servDuracao").value = servico.duracao_minutos;
+
+                        salvar.textContent = "SALVAR ALTERACOES";
+                        cancelar.hidden = false;
+
+                        formulario.scrollIntoView({
+                            behavior: "smooth"
+                        });
+                    });
+
+                    const status = document.createElement("button");
+                    status.type = "button";
+
+                    status.textContent = servico.ativo
+                        ? "DESATIVAR SERVICO"
+                        : "ATIVAR SERVICO";
+
+                    status.addEventListener("click", async () => {
+                        if (!confirm("Confirma a alteracao de status?")) return;
+
+                        status.disabled = true;
+
+                        try {
+                            await api(
+                                "/api/servicos/" + servico.id + "/status",
+                                "PATCH",
+                                { ativo: !servico.ativo }
+                            );
+
+                            aviso.textContent = "Status atualizado!";
+                            await listar();
+
+                        } catch (erro) {
+                            aviso.textContent = erro.message;
+
+                            if (erro.status === 401) {
+                                mostrarLogin();
+                            }
+                        } finally {
+                            status.disabled = false;
+                        }
+                    });
+
+                    cartao.append(editar, status);
+                }
+
+                lista.appendChild(cartao);
             });
 
         } catch (erro) {
-            console.error("Falha no login:", erro.message);
+            aviso.textContent = erro.message;
 
-            res.status(500).json({
-                erro: "Erro interno do sistema."
-            });
-        }
-    });
-
-    // SOLICITAR RECUPERACAO
-    router.post(
-        "/esqueci-senha",
-        limiteRecuperacao,
-        async (req, res) => {
-
-            const { email } = req.body || {};
-
-            if (!emailValido(email)) {
-                return res.status(400).json({
-                    erro: "Informe um email valido."
-                });
+            if (erro.status === 401) {
+                mostrarLogin();
             }
+        }
+    }
 
-            const mensagem = {
-                sucesso: true,
-                mensagem: "Se o email estiver cadastrado, voce recebera as instrucoes de recuperacao."
+    if (proprietario) {
+        formulario.addEventListener("submit", async evento => {
+            evento.preventDefault();
+
+            const dados = {
+                nome: $("servNome").value.trim(),
+                descricao: $("servDescricao").value.trim(),
+                preco: Number($("servPreco").value),
+                duracao_minutos: Number($("servDuracao").value)
             };
 
-            let client;
-            let token;
-            let tokenHash;
-            let usuario;
+            salvar.disabled = true;
+            cancelar.disabled = true;
 
             try {
-                client = await pool.connect();
-                await client.query("BEGIN");
-
-                const resultado = await client.query(
-                    `SELECT id, email
-                     FROM usuarios
-                     WHERE email = $1 AND ativo = TRUE
-                     FOR UPDATE`,
-                    [email.trim().toLowerCase()]
+                await api(
+                    idEdicao
+                        ? "/api/servicos/" + idEdicao
+                        : "/api/servicos",
+                    idEdicao ? "PUT" : "POST",
+                    dados
                 );
 
-                usuario = resultado.rows[0];
+                limparFormulario();
 
-                if (!usuario) {
-                    await client.query("COMMIT");
-                    return res.json(mensagem);
-                }
+                aviso.textContent = "Servico salvo com sucesso!";
 
-                const recente = await client.query(
-                    `SELECT id
-                     FROM recuperacao_senhas
-                     WHERE usuario_id = $1
-                       AND utilizado_em IS NULL
-                       AND expira_em > NOW()
-                       AND criado_em > NOW() - INTERVAL '2 minutes'
-                     LIMIT 1`,
-                    [usuario.id]
-                );
-
-                if (recente.rows.length) {
-                    await client.query("COMMIT");
-                    return res.json(mensagem);
-                }
-
-                token = crypto.randomBytes(32).toString("hex");
-                tokenHash = gerarHashToken(token);
-
-                await client.query(
-                    `UPDATE recuperacao_senhas
-                     SET utilizado_em = NOW()
-                     WHERE usuario_id = $1
-                       AND utilizado_em IS NULL`,
-                    [usuario.id]
-                );
-
-                await client.query(
-                    `INSERT INTO recuperacao_senhas
-                        (usuario_id, token_hash, expira_em)
-                     VALUES ($1, $2, NOW() + INTERVAL '15 minutes')`,
-                    [usuario.id, tokenHash]
-                );
-
-                await client.query("COMMIT");
+                await listar();
 
             } catch (erro) {
-                if (client) {
-                    await client.query("ROLLBACK").catch(() => {});
+                aviso.textContent = erro.message;
+
+                if (erro.status === 401) {
+                    mostrarLogin();
                 }
-
-                console.error("Falha ao preparar recuperacao.");
-
-                return res.json(mensagem);
-
             } finally {
-                if (client) client.release();
+                salvar.disabled = false;
+                cancelar.disabled = false;
             }
+        });
+    }
 
-            // Resposta generica para proteger os usuarios
-            res.json(mensagem);
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
 
-            try {
-                await enviarEmailRecuperacao(
-                    usuario.email,
-                    token
-                );
+    await listar();
+}
 
-                console.log("Email de recuperacao enviado.");
+// MODULO DE CLIENTES
 
-            } catch (erro) {
-                console.error(
-                    "Falha no envio de recuperacao:",
-                    erro.message
-                );
+async function abrirClientes() {
+    if (
+        !usuarioAtual ||
+        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+    ) return;
 
-                await pool.query(
-                    `UPDATE recuperacao_senhas
-                     SET utilizado_em = NOW()
-                     WHERE token_hash = $1
-                       AND utilizado_em IS NULL`,
-                    [tokenHash]
-                ).catch(() => {});
-            }
+    $("tituloModulo").textContent = "Gerenciamento de clientes";
+
+    $("conteudoModulo").innerHTML = `
+        <h3>Cadastrar cliente</h3>
+
+        <form id="formCliente">
+
+            <label for="cliNome">Nome completo</label>
+            <input id="cliNome" maxlength="150" required>
+
+            <label for="cliTelefone">Telefone / WhatsApp</label>
+            <input id="cliTelefone" type="tel" maxlength="30">
+
+            <label for="cliEmail">E-mail</label>
+            <input id="cliEmail" type="email" maxlength="150">
+
+            <label for="cliNascimento">Data de nascimento</label>
+            <input id="cliNascimento" type="date"
+                min="1900-01-01">
+
+            <label for="cliObservacoes">
+                Observacoes e preferencias de corte
+            </label>
+
+            <textarea id="cliObservacoes"
+                maxlength="5000"
+                rows="4"
+                style="
+                    width:100%;
+                    padding:14px;
+                    box-sizing:border-box;
+                    background:#101010;
+                    color:white;
+                    border:1px solid #555;
+                    border-radius:8px;
+                    margin-bottom:20px;
+                "></textarea>
+
+            <button type="submit" id="salvarCliente">
+                CADASTRAR CLIENTE
+            </button>
+
+            <button type="button" id="cancelarCliente" hidden>
+                CANCELAR EDICAO
+            </button>
+
+        </form>
+
+        <p id="avisoCliente" role="status"></p>
+
+        <hr style="
+            border:0;
+            border-top:1px solid #806820;
+            margin:30px 0;
+        ">
+
+        <h3>Clientes cadastrados</h3>
+
+        <label for="buscarCliente">Pesquisar cliente</label>
+
+        <input id="buscarCliente"
+            maxlength="150"
+            placeholder="Nome, telefone ou e-mail">
+
+        <button type="button" id="botaoBuscarCliente">
+            PESQUISAR
+        </button>
+
+        <p id="totalClientes" role="status"></p>
+
+        <div id="listaClientes" class="grade"></div>
+    `;
+
+    let idEdicao = null;
+    let consultaAtual = 0;
+    let salvando = false;
+
+    const formulario = $("formCliente");
+    const salvar = $("salvarCliente");
+    const cancelar = $("cancelarCliente");
+    const aviso = $("avisoCliente");
+    const lista = $("listaClientes");
+    const total = $("totalClientes");
+    const busca = $("buscarCliente");
+
+    const hoje = new Date();
+
+    $("cliNascimento").max =
+        hoje.getFullYear() + "-" +
+        String(hoje.getMonth() + 1).padStart(2, "0") + "-" +
+        String(hoje.getDate()).padStart(2, "0");
+
+    function limparFormulario() {
+        idEdicao = null;
+        formulario.reset();
+        salvar.textContent = "CADASTRAR CLIENTE";
+        cancelar.hidden = true;
+    }
+
+    cancelar.addEventListener("click", () => {
+        limparFormulario();
+        aviso.textContent = "";
+    });
+
+    function tratarErro(erro) {
+        if (!formulario.isConnected) return;
+
+        aviso.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+            mensagem("Entre novamente.");
         }
-    );
+    }
 
-    // REDEFINIR SENHA
-    router.post(
-        "/redefinir-senha",
-        limiteRedefinicao,
-        async (req, res) => {
+    async function listarClientes() {
+        const consulta = ++consultaAtual;
 
-            const { token, senha, confirmarSenha } =
-                req.body || {};
+        total.textContent = "Carregando clientes...";
+
+        try {
+            const clientes = await api(
+                "/api/clientes?busca=" +
+                encodeURIComponent(busca.value.trim())
+            );
 
             if (
-                typeof token !== "string" ||
-                !/^[a-f0-9]{64}$/.test(token)
-            ) {
-                return res.status(400).json({
-                    erro: "Link invalido."
-                });
+                !lista.isConnected ||
+                consulta !== consultaAtual
+            ) return;
+
+            lista.replaceChildren();
+
+            if (!clientes.length) {
+                total.textContent = "Nenhum cliente encontrado.";
+                return;
             }
 
-            if (!senhaValida(senha)) {
-                return res.status(400).json({
-                    erro: "A senha deve ter pelo menos 12 caracteres e no maximo 72 bytes."
+            total.textContent =
+                "Clientes encontrados: " + clientes.length +
+                (clientes.length === 200
+                    ? " (limite da consulta)"
+                    : "");
+
+            clientes.forEach(cliente => {
+                const cartao = document.createElement("article");
+                cartao.className = "modulo";
+
+                const nome = document.createElement("h3");
+                nome.textContent = cliente.nome;
+                cartao.appendChild(nome);
+
+                const nascimento = cliente.nascimento
+                    ? String(cliente.nascimento).slice(0, 10)
+                        .split("-").reverse().join("/")
+                    : "Nao informado";
+
+                const informacoes = [
+                    "Telefone: " +
+                        (cliente.telefone || "Nao informado"),
+
+                    "E-mail: " +
+                        (cliente.email || "Nao informado"),
+
+                    "Nascimento: " + nascimento,
+
+                    "Observacoes: " +
+                        (cliente.observacoes || "Nenhuma")
+                ];
+
+                informacoes.forEach(texto => {
+                    const p = document.createElement("p");
+                    p.textContent = texto;
+                    p.style.overflowWrap = "anywhere";
+                    cartao.appendChild(p);
                 });
-            }
 
-            if (senha !== confirmarSenha) {
-                return res.status(400).json({
-                    erro: "As senhas nao coincidem."
-                });
-            }
+                const editar = document.createElement("button");
 
-            const tokenHash = gerarHashToken(token);
-            let client;
+                editar.type = "button";
+                editar.textContent = "EDITAR CLIENTE";
 
-            try {
-                client = await pool.connect();
-                await client.query("BEGIN");
+                editar.addEventListener("click", () => {
+                    if (salvando) return;
 
-                const referencia = await client.query(
-                    `SELECT usuario_id
-                     FROM recuperacao_senhas
-                     WHERE token_hash = $1`,
-                    [tokenHash]
-                );
+                    idEdicao = cliente.id;
 
-                if (!referencia.rows.length) {
-                    await client.query("ROLLBACK");
+                    $("cliNome").value = cliente.nome;
+                    $("cliTelefone").value = cliente.telefone || "";
+                    $("cliEmail").value = cliente.email || "";
 
-                    return res.status(400).json({
-                        erro: "Link invalido ou expirado."
+                    $("cliNascimento").value = cliente.nascimento
+                        ? String(cliente.nascimento).slice(0, 10)
+                        : "";
+
+                    $("cliObservacoes").value =
+                        cliente.observacoes || "";
+
+                    salvar.textContent = "SALVAR ALTERACOES";
+                    cancelar.hidden = false;
+                    aviso.textContent = "";
+
+                    formulario.scrollIntoView({
+                        behavior: "smooth"
                     });
-                }
-
-                const usuarioId =
-                    referencia.rows[0].usuario_id;
-
-                const usuario = await client.query(
-                    `SELECT id FROM usuarios
-                     WHERE id = $1 AND ativo = TRUE
-                     FOR UPDATE`,
-                    [usuarioId]
-                );
-
-                if (!usuario.rows.length) {
-                    await client.query("ROLLBACK");
-
-                    return res.status(400).json({
-                        erro: "Link invalido ou expirado."
-                    });
-                }
-
-                const resultado = await client.query(
-                    `UPDATE recuperacao_senhas
-                     SET utilizado_em = NOW()
-                     WHERE token_hash = $1
-                       AND usuario_id = $2
-                       AND utilizado_em IS NULL
-                       AND expira_em > NOW()
-                     RETURNING id`,
-                    [tokenHash, usuarioId]
-                );
-
-                if (!resultado.rows.length) {
-                    await client.query("ROLLBACK");
-
-                    return res.status(400).json({
-                        erro: "Link invalido ou expirado."
-                    });
-                }
-
-                const novaSenhaHash =
-                    await protegerSenha(senha);
-
-                await client.query(
-                    `UPDATE usuarios
-                     SET senha_hash = $1,
-                         versao_sessao = versao_sessao + 1
-                     WHERE id = $2`,
-                    [novaSenhaHash, usuarioId]
-                );
-
-                await client.query(
-                    `UPDATE recuperacao_senhas
-                     SET utilizado_em = NOW()
-                     WHERE usuario_id = $1
-                       AND utilizado_em IS NULL`,
-                    [usuarioId]
-                );
-
-                await client.query("COMMIT");
-
-                res.json({
-                    sucesso: true,
-                    mensagem: "Senha redefinida com sucesso."
                 });
 
-            } catch (erro) {
-                if (client) {
-                    await client.query("ROLLBACK").catch(() => {});
-                }
+                cartao.appendChild(editar);
+                lista.appendChild(cartao);
+            });
 
-                console.error("Falha na redefinicao de senha.");
+        } catch (erro) {
+            if (
+                !lista.isConnected ||
+                consulta !== consultaAtual
+            ) return;
 
-                res.status(500).json({
-                    erro: "Nao foi possivel redefinir a senha."
-                });
-
-            } finally {
-                if (client) client.release();
-            }
+            total.textContent = "Erro ao consultar clientes.";
+            tratarErro(erro);
         }
+    }
+
+    $("botaoBuscarCliente").addEventListener(
+        "click",
+        listarClientes
     );
 
-    // VERIFICAR SESSAO
-    router.get("/sessao", exigirLogin, (req, res) => {
-        res.json({
-            autenticado: true,
-            usuario: req.session.usuario
-        });
+    busca.addEventListener("keydown", evento => {
+        if (evento.key === "Enter") {
+            evento.preventDefault();
+            listarClientes();
+        }
     });
 
-    // LOGOUT
-    router.post("/logout", (req, res) => {
-        req.session.destroy((erro) => {
-            if (erro) {
-                return res.status(500).json({
-                    erro: "Erro ao sair."
+    formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+
+        if (salvando) return;
+
+        const dados = {
+            nome: $("cliNome").value.trim(),
+            telefone: $("cliTelefone").value.trim(),
+            email: $("cliEmail").value.trim(),
+            nascimento: $("cliNascimento").value,
+            observacoes: $("cliObservacoes").value.trim()
+        };
+
+        if (!dados.nome) {
+            aviso.textContent = "Informe o nome do cliente.";
+            return;
+        }
+
+        salvando = true;
+        salvar.disabled = true;
+        cancelar.disabled = true;
+
+        aviso.textContent = "Salvando cliente...";
+
+        try {
+            await api(
+                idEdicao
+                    ? "/api/clientes/" + idEdicao
+                    : "/api/clientes",
+
+                idEdicao ? "PUT" : "POST",
+
+                dados
+            );
+
+            if (!formulario.isConnected) return;
+
+            limparFormulario();
+
+            aviso.textContent = "Cliente salvo com sucesso!";
+
+            busca.value = "";
+
+            await listarClientes();
+
+        } catch (erro) {
+            tratarErro(erro);
+
+        } finally {
+            salvando = false;
+            salvar.disabled = false;
+            cancelar.disabled = false;
+        }
+    });
+
+    $("tituloModulo").scrollIntoView({
+        behavior: "smooth"
+    });
+
+    await listarClientes();
+}
+
+// MODULO DE AGENDA INTELIGENTE
+
+async function abrirAgenda() {
+    $("tituloModulo").textContent = "Agenda inteligente";
+
+    const painel = $("conteudoModulo");
+
+    painel.innerHTML = `
+        <h3>Novo agendamento</h3>
+
+        <form id="formAgenda">
+            <label>Cliente</label>
+            <select id="agendaCliente" required></select>
+
+            <label>Barbeiro</label>
+            <select id="agendaFuncionario" required></select>
+
+            <label>Servico</label>
+            <select id="agendaServico" required></select>
+
+            <p id="agendaValor"></p>
+
+            <label>Data do atendimento</label>
+            <input type="date" id="agendaData" required>
+
+            <label>Horario disponivel</label>
+            <select id="agendaHorario" required></select>
+
+            <label>Observacoes</label>
+            <textarea id="agendaObservacoes"
+                maxlength="5000"></textarea>
+
+            <button type="submit" id="agendaSalvar" disabled>
+                CONFIRMAR AGENDAMENTO
+            </button>
+        </form>
+
+        <p id="agendaAviso" role="status"></p>
+
+        <hr>
+
+        <h3>Agendamentos do dia</h3>
+
+        <label>Consultar data</label>
+        <input type="date" id="agendaConsulta">
+
+        <button type="button" id="agendaAtualizar">
+            ATUALIZAR AGENDA
+        </button>
+
+        <p id="agendaAvisoLista"></p>
+        <div id="agendaLista"></div>
+    `;
+
+    const formulario = $("formAgenda");
+    const cliente = $("agendaCliente");
+    const funcionario = $("agendaFuncionario");
+    const servico = $("agendaServico");
+    const data = $("agendaData");
+    const horario = $("agendaHorario");
+    const consulta = $("agendaConsulta");
+    const aviso = $("agendaAviso");
+    const avisoLista = $("agendaAvisoLista");
+    const lista = $("agendaLista");
+    const salvar = $("agendaSalvar");
+
+    let servicos = [];
+    let versaoHorarios = 0;
+    let versaoLista = 0;
+    let salvando = false;
+
+    const fuso = "America/Manaus";
+
+    const hoje = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: fuso,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+
+    data.value = hoje;
+    data.min = hoje;
+    consulta.value = hoje;
+
+    function moeda(valor) {
+        return Number(valor).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL"
+        });
+    }
+
+    function hora(valor) {
+        return new Date(valor).toLocaleTimeString("pt-BR", {
+            timeZone: fuso,
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    }
+
+    function preencher(campo, itens, mensagem) {
+        campo.replaceChildren(new Option(mensagem, ""));
+
+        itens.forEach(item => {
+            campo.add(
+                new Option(item.nome, String(item.funcionario_id ?? item.id))
+            );
+        });
+    }
+
+    function tratarErro(erro, destino) {
+        destino.textContent = erro.message;
+
+        if (erro.status === 401) {
+            mostrarLogin();
+        }
+    }
+
+    async function carregarHorarios() {
+        const versao = ++versaoHorarios;
+
+        salvar.disabled = true;
+
+        horario.replaceChildren(
+            new Option("Selecione um horario", "")
+        );
+
+        const escolhido = servicos.find(
+            item => String(item.id) === servico.value
+        );
+
+        $("agendaValor").textContent = escolhido
+            ? moeda(escolhido.preco) + " | " +
+              escolhido.duracao_minutos + " minutos"
+            : "";
+
+        if (
+            !funcionario.value ||
+            !servico.value ||
+            !data.value
+        ) return;
+
+        aviso.textContent = "Consultando horarios...";
+
+        try {
+            const parametros = new URLSearchParams({
+                funcionario_id: funcionario.value,
+                servico_id: servico.value,
+                data: data.value
+            });
+
+            const horarios = await api(
+                "/api/agendamentos/disponibilidade?" +
+                parametros.toString()
+            );
+
+            if (
+                !formulario.isConnected ||
+                versao !== versaoHorarios
+            ) return;
+
+            horarios.forEach(item => {
+                horario.add(
+                    new Option(item.horario, item.horario)
+                );
+            });
+
+            aviso.textContent = horarios.length
+                ? "Selecione um horario disponivel."
+                : "Nenhum horario disponivel.";
+
+        } catch (erro) {
+            if (
+                formulario.isConnected &&
+                versao === versaoHorarios
+            ) tratarErro(erro, aviso);
+        }
+    }
+
+    function adicionarTexto(elemento, texto) {
+        const p = document.createElement("p");
+        p.textContent = texto;
+        elemento.appendChild(p);
+    }
+
+    async function listarAgenda() {
+        const versao = ++versaoLista;
+
+        lista.replaceChildren();
+        avisoLista.textContent = "Carregando agenda...";
+
+        try {
+            const registros = await api(
+                "/api/agendamentos?data=" +
+                encodeURIComponent(consulta.value)
+            );
+
+            if (
+                !lista.isConnected ||
+                versao !== versaoLista
+            ) return;
+
+            avisoLista.textContent = registros.length
+                ? "Agendamentos encontrados: " + registros.length
+                : "Nenhum agendamento nesta data.";
+
+            registros.forEach(item => {
+                const card = document.createElement("div");
+
+                card.style.cssText = `
+                    border: 1px solid #806c30;
+                    border-radius: 12px;
+                    padding: 20px;
+                    margin: 15px 0;
+                `;
+
+                const titulo = document.createElement("h3");
+
+                titulo.textContent =
+                    hora(item.inicio) + " - " + hora(item.fim);
+
+                card.appendChild(titulo);
+
+                adicionarTexto(card, "Cliente: " + item.cliente);
+                adicionarTexto(card, "Barbeiro: " + item.funcionario);
+                adicionarTexto(card, "Servico: " + item.servico);
+                adicionarTexto(card, "Valor: " + moeda(item.valor));
+
+                adicionarTexto(
+                    card,
+                    "Status: " +
+                    item.status.replaceAll("_", " ").toUpperCase()
+                );
+
+                if (item.observacoes) {
+                    adicionarTexto(
+                        card,
+                        "Observacoes: " + item.observacoes
+                    );
+                }
+
+                const acoes = {
+                    pendente: [
+                        ["confirmado", "CONFIRMAR"],
+                        ["cancelado", "CANCELAR"]
+                    ],
+                    confirmado: [
+                        ["em_atendimento", "INICIAR ATENDIMENTO"],
+                        ["cancelado", "CANCELAR"],
+                        ["faltou", "CLIENTE FALTOU"]
+                    ],
+                    em_atendimento: [
+                        ["concluido", "CONCLUIR ATENDIMENTO"]
+                    ]
+                };
+
+                (acoes[item.status] || []).forEach(acao => {
+                    const botao = document.createElement("button");
+
+                    botao.type = "button";
+                    botao.textContent = acao[1];
+                    botao.style.marginTop = "10px";
+
+                    if (
+                        ["em_atendimento", "faltou", "concluido"]
+                            .includes(acao[0]) &&
+                        new Date(item.inicio).getTime() > Date.now()
+                    ) {
+                        botao.disabled = true;
+                    }
+
+                    botao.addEventListener("click", async () => {
+                        if (
+                            !confirm("Confirmar: " + acao[1] + "?")
+                        ) return;
+
+                        const botoes = card.querySelectorAll("button");
+                        const estados = Array.from(
+                            botoes, b => b.disabled
+                        );
+
+                        botoes.forEach(b => b.disabled = true);
+
+                        try {
+                            await api(
+                                "/api/agendamentos/" +
+                                item.id + "/status",
+                                "PATCH",
+                                { status: acao[0] }
+                            );
+
+                            if (!lista.isConnected) return;
+
+                            await listarAgenda();
+                            await carregarHorarios();
+
+                        } catch (erro) {
+                            tratarErro(erro, avisoLista);
+
+                            botoes.forEach((b, i) => {
+                                b.disabled = estados[i];
+                            });
+                        }
+                    });
+
+                    card.appendChild(botao);
                 });
+
+                lista.appendChild(card);
+            });
+
+        } catch (erro) {
+            if (
+                lista.isConnected &&
+                versao === versaoLista
+            ) tratarErro(erro, avisoLista);
+        }
+    }
+
+    funcionario.addEventListener("change", carregarHorarios);
+    servico.addEventListener("change", carregarHorarios);
+    data.addEventListener("change", carregarHorarios);
+
+    horario.addEventListener("change", () => {
+        salvar.disabled = salvando || !horario.value;
+    });
+
+    consulta.addEventListener("change", listarAgenda);
+
+    $("agendaAtualizar").addEventListener(
+        "click", listarAgenda
+    );
+
+    formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+
+        if (salvando || !horario.value) return;
+
+        salvando = true;
+        salvar.disabled = true;
+
+        const dados = {
+            cliente_id: Number(cliente.value),
+            funcionario_id: Number(funcionario.value),
+            servico_id: Number(servico.value),
+            data: data.value,
+            horario: horario.value,
+            observacoes: $("agendaObservacoes").value
+        };
+
+        const campos = formulario.querySelectorAll(
+            "input, select, textarea"
+        );
+
+        campos.forEach(campo => campo.disabled = true);
+
+        aviso.textContent = "Salvando agendamento...";
+
+        try {
+            await api("/api/agendamentos", "POST", dados);
+
+            if (!formulario.isConnected) return;
+
+            $("agendaObservacoes").value = "";
+            consulta.value = dados.data;
+
+            await listarAgenda();
+            await carregarHorarios();
+
+            aviso.textContent =
+                "Agendamento realizado com sucesso!";
+
+        } catch (erro) {
+            if (!formulario.isConnected) return;
+
+            if (erro.status === 409) {
+                await carregarHorarios();
             }
 
-            res.clearCookie("jk.sid", { path: "/" });
+            tratarErro(erro, aviso);
 
-            res.json({
-                sucesso: true
-            });
-        });
+        } finally {
+            salvando = false;
+
+            campos.forEach(campo => campo.disabled = false);
+
+            salvar.disabled = !horario.value;
+        }
     });
 
-    return router;
-}
+    aviso.textContent = "Carregando dados...";
 
-// PROTEGER AREAS PRIVADAS
-export function exigirLogin(req, res, next) {
-    if (!req.session?.usuario) {
-        return res.status(401).json({
-            erro: "Acesso nao autorizado."
+    try {
+        const [clientes, equipe, catalogo] = await Promise.all([
+            api("/api/clientes"),
+            api("/api/funcionarios"),
+            api("/api/servicos")
+        ]);
+
+        if (!formulario.isConnected) return;
+
+        servicos = catalogo.filter(item => item.ativo);
+
+        preencher(cliente, clientes, "Selecione o cliente");
+
+        preencher(
+            funcionario,
+            equipe.filter(item => item.ativo),
+            "Selecione o barbeiro"
+        );
+
+        preencher(servico, servicos, "Selecione o servico");
+
+        aviso.textContent = "";
+
+        await listarAgenda();
+
+    } catch (erro) {
+        if (formulario.isConnected) {
+            tratarErro(erro, aviso);
+        }
+    }
+
+    if (formulario.isConnected) {
+        $("tituloModulo").scrollIntoView({
+            behavior: "smooth"
         });
     }
-
-    next();
 }
+// ABERTURA DOS MODULOS
 
-// PERMISSOES POR CARGO
-export function exigirCargo(...cargos) {
-    return (req, res, next) => {
-        if (!req.session?.usuario) {
-            return res.status(401).json({
-                erro: "Faca login primeiro."
-            });
-        }
 
-        if (!cargos.includes(req.session.usuario.cargo)) {
-            return res.status(403).json({
-                erro: "Voce nao possui permissao."
-            });
-        }
 
-        next();
-    };
+function abrirModulo(nome) {
+    if (!usuarioAtual) {
+        mostrarLogin();
+        return;
+    }
+if (["Agenda", "Agenda inteligente", "Agenda Inteligente", "Agendamentos"].includes(nome)) {
+    abrirAgenda();
+    return;
 }
-
-// PROTEGER SENHAS
-export async function protegerSenha(senha) {
-    if (!senhaValida(senha)) {
-        throw new Error("Senha fora dos requisitos.");
+    if (nome === "Clientes") {
+        abrirClientes();
+        return;
     }
 
-    return bcrypt.hash(senha, 12);
+
+    if (["Servicos", "Serviços", "Servicos e combos", "Serviços e combos"].includes(nome)) {
+        abrirServicos();
+        return;
+    }
+
+    if (nome === "Funcionarios") {
+        abrirFuncionarios();
+        return;
+    }
+
+    $("tituloModulo").textContent = nome;
+    $("conteudoModulo").textContent =
+        "Modulo em desenvolvimento.";
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+    $("formLogin").addEventListener(
+        "submit",
+        entrar
+    );
+
+    $("botaoSair").addEventListener(
+        "click",
+        sair
+    );
+
+    document.querySelectorAll("[data-modulo]")
+        .forEach((botao) => {
+            botao.addEventListener("click", () => {
+                abrirModulo(botao.dataset.modulo);
+            });
+        });
+
+    verificarSessao();
+});
