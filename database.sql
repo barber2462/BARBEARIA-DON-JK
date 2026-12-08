@@ -169,3 +169,32 @@ CREATE INDEX IF NOT EXISTS idx_clientes_telefone
 
 CREATE INDEX IF NOT EXISTS idx_financeiro_data
     ON financeiro(criado_em);
+
+-- AUTENTICACAO V2
+-- Controle de versao das sessoes
+ALTER TABLE usuarios
+    ADD COLUMN IF NOT EXISTS versao_sessao
+    INTEGER NOT NULL DEFAULT 0;
+
+-- Recuperacao segura de senhas
+CREATE TABLE IF NOT EXISTS recuperacao_senhas (
+    id SERIAL PRIMARY KEY,
+
+    usuario_id INTEGER NOT NULL
+        REFERENCES usuarios(id) ON DELETE CASCADE,
+
+    token_hash VARCHAR(64) UNIQUE NOT NULL,
+
+    expira_em TIMESTAMPTZ NOT NULL,
+
+    utilizado_em TIMESTAMPTZ,
+
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Indices de recuperacao
+CREATE INDEX IF NOT EXISTS idx_recuperacao_usuario
+    ON recuperacao_senhas(usuario_id);
+
+CREATE INDEX IF NOT EXISTS idx_recuperacao_expiracao
+    ON recuperacao_senhas(expira_em);
