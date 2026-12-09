@@ -431,6 +431,49 @@ async function listarFuncionarios() {
                 cartao.appendChild(botaoSenha);
             }
 
+            if (
+                usuarioAtual.cargo === "proprietario" &&
+                funcionario.ativo === false
+            ) {
+                const botaoExcluir = document.createElement("button");
+
+                botaoExcluir.type = "button";
+                botaoExcluir.textContent = "EXCLUIR DEFINITIVAMENTE";
+                botaoExcluir.style.background = "#b91c1c";
+                botaoExcluir.style.color = "#ffffff";
+                botaoExcluir.style.marginBottom = "10px";
+
+                botaoExcluir.addEventListener("click", async () => {
+                    const confirmado = confirm(
+                        "Deseja excluir definitivamente " +
+                        funcionario.nome +
+                        "? Esta acao nao pode ser desfeita."
+                    );
+
+                    if (!confirmado) return;
+
+                    botaoExcluir.disabled = true;
+
+                    try {
+                        await api(
+                            "/api/funcionarios/" + funcionario.usuario_id,
+                            "DELETE",
+                            {}
+                        );
+
+                        cartao.remove();
+                        alert("Usuario excluido com sucesso.");
+
+                    } catch (erro) {
+                        alert(erro.message);
+                        botaoExcluir.disabled = false;
+                    }
+                });
+
+                cartao.appendChild(botaoExcluir);
+            }
+
+
             const botaoHorarios = document.createElement("button");
 
             botaoHorarios.type = "button";
