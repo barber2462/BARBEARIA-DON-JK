@@ -442,7 +442,40 @@ await client.query(`
                 [id]
             );
         }
-
+if (status === "cancelado") {
+    await client.query(
+        `INSERT INTO notificacoes (
+            usuario_id,
+            agendamento_id,
+            tipo,
+            titulo,
+            mensagem,
+            programada_para,
+            chave_evento
+        )
+        SELECT
+            u.id,
+            a.id,
+            'cancelamento',
+            'Agendamento cancelado',
+            'Um atendimento foi cancelado.',
+            NOW(),
+            'cancelamento:' || a.id::text
+        FROM agendamentos a
+        JOIN funcionarios f
+            ON f.id = a.funcionario_id
+        JOIN usuarios u
+            ON u.ativo = TRUE
+            AND (
+                u.cargo IN ('proprietario', 'recepcao')
+                OR u.id = f.usuario_id
+            )
+        WHERE a.id = $1
+        ON CONFLICT (usuario_id, chave_evento)
+        DO NOTHING`,
+        [id]
+    );
+}
         await client.query("COMMIT");
 
         res.json({
