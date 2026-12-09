@@ -524,6 +524,26 @@ JOIN servicos s
         [id]
     );
 }
+        if (status === "concluido") {
+    await client.query(
+        `INSERT INTO comissoes (
+            funcionario_id,
+            agendamento_id,
+            valor
+        )
+        SELECT
+            a.funcionario_id,
+            a.id,
+            ROUND(a.valor * COALESCE(f.comissao, 0) / 100, 2)
+        FROM agendamentos a
+        JOIN funcionarios f
+            ON f.id = a.funcionario_id
+        WHERE a.id = $1
+        ON CONFLICT (agendamento_id)
+        DO NOTHING`,
+        [id]
+    );
+}
         await client.query("COMMIT");
 
         res.json({
