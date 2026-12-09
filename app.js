@@ -1571,7 +1571,23 @@ async function abrirAgenda() {
 
     data.value = hoje;
     data.min = hoje;
-    consulta.value = hoje;
+    
+    const chaveDataAgenda = "jk_agenda_data_" + usuarioAtual.id;
+
+    consulta.value =
+        sessionStorage.getItem(chaveDataAgenda) || hoje;
+
+    if (!consulta.value) {
+        consulta.value = hoje;
+    }
+
+    consulta.addEventListener("change", () => {
+        sessionStorage.setItem(
+            chaveDataAgenda,
+            consulta.value
+        );
+    });
+
 
     function moeda(valor) {
         return Number(valor).toLocaleString("pt-BR", {
@@ -1853,7 +1869,7 @@ async function abrirAgenda() {
 
             $("agendaObservacoes").value = "";
             consulta.value = dados.data;
-
+sessionStorage.setItem(chaveDataAgenda, consulta.value);
             await listarAgenda();
             await carregarHorarios();
 
