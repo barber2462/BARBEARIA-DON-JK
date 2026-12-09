@@ -2241,7 +2241,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const mensagem = document.createElement("p");
 
-                mensagem.textContent = n.mensagem;
+                
+mensagem.textContent = n.mensagem
+    .split(" | ")
+    .join("\n");
+
+mensagem.style.whiteSpace = "pre-wrap";
+mensagem.style.lineHeight = "1.8";
+mensagem.style.margin = "12px 0";
+
 
                 const horario = document.createElement("small");
 
