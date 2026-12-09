@@ -318,6 +318,10 @@ await client.query(`
     FROM agendamentos a
     JOIN funcionarios f
         ON f.id = a.funcionario_id
+        JOIN clientes c
+    ON c.id = a.cliente_id
+JOIN servicos s
+    ON s.id = a.servico_id
     JOIN usuarios u
         ON u.ativo = TRUE
         AND (
@@ -329,13 +333,40 @@ await client.query(`
         (
             'nova_reserva',
             'Nova reserva',
-            'Um novo atendimento foi agendado.',
+            
+CONCAT(
+    'Cliente: ', c.nome,
+    ' | Profissional: ', f.nome,
+    ' | Serviço: ', s.nome,
+    ' | Data: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
+    ' | Horário: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' às ',
+    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' | Valor: R$ ',
+    REPLACE(TO_CHAR(a.valor, 'FM999999990.00'), '.', ',')
+),
+
             NOW()
         ),
         (
             'lembrete',
             'Atendimento proximo',
-            'Voce tem um atendimento em breve.',
+            
+CONCAT(
+    'Seu atendimento começa em breve!',
+    ' | Cliente: ', c.nome,
+    ' | Profissional: ', f.nome,
+    ' | Serviço: ', s.nome,
+    ' | Data: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
+    ' | Horário: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' às ',
+    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI')
+),
+
             a.inicio - INTERVAL '15 minutes'
         )
     ) AS n(tipo, titulo, mensagem, programada_para)
@@ -458,12 +489,29 @@ if (status === "cancelado") {
             a.id,
             'cancelamento',
             'Agendamento cancelado',
-            'Um atendimento foi cancelado.',
+            
+CONCAT(
+    'Atendimento cancelado!',
+    ' | Cliente: ', c.nome,
+    ' | Profissional: ', f.nome,
+    ' | Serviço: ', s.nome,
+    ' | Data: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
+    ' | Horário: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' às ',
+    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI')
+),
+
             NOW(),
             'cancelamento:' || a.id::text
         FROM agendamentos a
         JOIN funcionarios f
             ON f.id = a.funcionario_id
+            JOIN clientes c
+    ON c.id = a.cliente_id
+JOIN servicos s
+    ON s.id = a.servico_id
         JOIN usuarios u
             ON u.ativo = TRUE
             AND (
