@@ -514,5 +514,165 @@ export function criarFuncionarios(pool) {
         }
     });
 
+    // Excluir usuario inativo
+    router.delete("/:id", async (req, res) => {
+        let client;
+
+        try {
+            if (req.operador.cargo !== "proprietario") {
+                return res.status(403).json({
+                    erro: "Somente o proprietario pode excluir usuarios."
+                });
+            }
+
+            const id = Number(req.params.id);
+
+            if (!Number.isSafeInteger(id) || id <= 0) {
+                return res.status(400).json({
+                    erro: "ID invalido."
+                });
+            }
+
+            client = await pool.connect();
+            await client.query("BEGIN");
+
+            const resultado = await client.query(
+                `SELECT id, nome, cargo, ativo
+                 FROM usuarios
+                 WHERE id = $1
+                 FOR UPDATE`,
+                [id]
+            );
+
+            const usuario = resultado.rows[0];
+
+            if (!usuario || usuario.cargo === "proprietario") {
+                await client.query("ROLLBACK");
+
+                return res.status(403).json({
+                    erro: "Usuario inexistente ou protegido."
+                });
+            }
+
+            if (usuario.ativo !== false) {
+                await client.query("ROLLBACK");
+
+                return res.status(409).json({
+                    erro: "Desative o usuario antes de excluir."
+                });
+            }
+
+            const funcionario = await client.query(
+                `SELECT id FROM funcionarios
+                 WHERE usuario_id = $1
+                 FOR UPDATE`,
+                [id]
+            );
+
+            const atividades = await client.query(
+                `SELECT id FROM atividades
+                 WHERE usuario_id = $1 LIMIT 1`,
+                [id]
+            );
+
+            if (atividades.rowCount) {
+                await client.query("ROLLBACK");
+
+                return res.status(409).json({
+                    erro: "Usuario possui historico de atividades."
+                });
+            }
+
+            if (funcionario.rowCount) {
+                const funcionarioId = funcionario.rows[0].id;
+
+                const vinculos = await client.query(
+                    `SELECT
+                        EXISTS (
+                            SELECT 1 FROM agendamentos
+                            WHERE funcionario_id = $1
+                        ) AS agenda,
+                        EXISTS (
+                            SELECT 1 FROM comissoes
+                            WHERE funcionario_id = $1
+                        ) AS comissoes`,
+                    [funcionarioId]
+                );
+
+                if (
+                    vinculos.rows[0].agenda ||
+                    vinculos.rows[0].comissoes
+                ) {
+                    await client.query("ROLLBACK");
+
+                    return res.status(409).json({
+                        erro: "Funcionario possui historico protegido."
+                    });
+                }
+
+                await client.query(
+                    `DELETE FROM horarios
+                     WHERE funcionario_id = $1`,
+                    [funcionarioId]
+                );
+
+                await client.query(
+                    `DELETE FROM funcionarios
+                     WHERE id = $1`,
+                    [funcionarioId]
+                );
+            }
+
+            await client.query(
+                `DELETE FROM sessoes
+                 WHERE sess->'usuario'->>'id' = $1`,
+                [String(id)]
+            );
+
+            await client.query(
+                `DELETE FROM usuarios WHERE id = $1`,
+                [id]
+            );
+
+            await client.query(
+                `INSERT INTO atividades
+                    (usuario_id, acao)
+                 VALUES ($1, $2)`,
+                [
+                    req.operador.id,
+                    "Exclusao definitiva do usuario ID " + id
+                ]
+            );
+
+            await client.query("COMMIT");
+
+            res.json({
+                sucesso: true,
+                mensagem: "Usuario excluido com sucesso."
+            });
+
+        } catch (erro) {
+            if (client) {
+                await client.query("ROLLBACK").catch(() => {});
+            }
+
+            if (erro.code === "23503") {
+                return res.status(409).json({
+                    erro: "Usuario possui registros vinculados."
+                });
+            }
+
+            console.error(erro.message);
+
+            res.status(500).json({
+                erro: "Erro ao excluir usuario."
+            });
+
+        } finally {
+            if (client) client.release();
+        }
+    });
+
+
     return router;
 }
