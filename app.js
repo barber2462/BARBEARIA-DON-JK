@@ -2242,9 +2242,32 @@ document.addEventListener("DOMContentLoaded", () => {
                 const mensagem = document.createElement("p");
 
                 
+
 mensagem.textContent = n.mensagem
     .split(" | ")
+    .map(linha => {
+        if (linha.startsWith("Cliente:"))
+            return "👤 " + linha;
+
+        if (linha.startsWith("Profissional:"))
+            return "💈 " + linha;
+
+        if (linha.startsWith("Serviço:"))
+            return "✂️ " + linha;
+
+        if (linha.startsWith("Data:"))
+            return "📅 " + linha;
+
+        if (linha.startsWith("Horário:"))
+            return "🕒 " + linha;
+
+        if (linha.startsWith("Valor:"))
+            return "💰 " + linha;
+
+        return linha;
+    })
     .join("\n");
+
 
 mensagem.style.whiteSpace = "pre-wrap";
 mensagem.style.lineHeight = "1.8";
