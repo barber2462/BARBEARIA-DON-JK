@@ -270,3 +270,8 @@ CREATE TABLE IF NOT EXISTS pedidos_online (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pedido_em_aberto ON pedidos_online(telefone, inicio, funcionario_id)
     WHERE estado='pendente';
+
+-- V2.1. Publicação por seleção explícita. Dados de teste são preservados.
+ALTER TABLE preferencias_jk ADD COLUMN IF NOT EXISTS equipe INTEGER[] NOT NULL DEFAULT '{}';
+ALTER TABLE preferencias_jk ADD COLUMN IF NOT EXISTS servicos INTEGER[] NOT NULL DEFAULT '{}';
+ALTER TABLE agendamentos ADD COLUMN IF NOT EXISTS teste_arquivado BOOLEAN NOT NULL DEFAULT false;

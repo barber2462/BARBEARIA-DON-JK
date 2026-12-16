@@ -32,7 +32,7 @@ export async function receber(c, numero, operador, meio, codigo) {
     } = await c.query(
         `SELECT a.id,a.valor,a.servico_id,s.nome
         FROM agendamentos a JOIN servicos s ON s.id=a.servico_id
-        WHERE a.id=$1 AND a.status='concluido' AND a.valor>0 FOR UPDATE OF a`,
+        WHERE a.id=$1 AND NOT a.teste_arquivado AND a.status='concluido' AND a.valor>0 FOR UPDATE OF a`,
         [numero],
     );
     validar(a, 'Só é possível receber um atendimento concluído com valor positivo.', 409);
@@ -226,7 +226,7 @@ export function criarFinanceiro(pool) {
                 LEFT JOIN vale_presentes v ON v.agendamento_id=a.id
                 LEFT JOIN LATERAL (SELECT id,forma_pagamento FROM financeiro
                     WHERE agendamento_id=a.id AND tipo='receita' ORDER BY id LIMIT 1) m ON true
-                WHERE a.status='concluido' AND ${intervalo('COALESCE(a.concluido_em,cm.criado_em,a.inicio)')}
+                WHERE NOT a.teste_arquivado AND a.status='concluido' AND ${intervalo('COALESCE(a.concluido_em,cm.criado_em,a.inicio)')}
                 ORDER BY data DESC,a.id DESC`,
                         p,
                     )

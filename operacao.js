@@ -1,3 +1,4 @@
+import { catalogo, selecao } from './preparo.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { exigirCargo } from './auth.js';
@@ -15,9 +16,15 @@ async function preferencias(c) {
         FROM preferencias_jk WHERE id=1`);
     return p;
 }
-async function conferir(c, dia) {
+async function conferir(c, dia, prof, serv) {
     const p = await preferencias(c);
     validar(p.online, 'Os pedidos online estão fechados.', 403);
+    const opcoes = await catalogo(c, true);
+    validar(
+        opcoes.equipe.some((f) => f.id === prof && f.servicos.includes(serv)),
+        'Profissional ou serviço indisponível.',
+        409,
+    );
     validar(data(dia) >= p.hoje && dia <= p.limite, 'Data fora do período de reservas.');
 }
 
@@ -28,11 +35,11 @@ export function criarOperacao(pool) {
         const b = req.body || {};
         validar(typeof b.online === 'boolean' && Number.isInteger(b.dias) && b.dias >= 1 && b.dias <= 90);
         await transacao(pool, async (c) => {
-            await c.query('UPDATE preferencias_jk SET nome=$1,online=$2,dias=$3 WHERE id=1', [
-                texto(b.nome, 100),
-                b.online,
-                b.dias,
-            ]);
+            const [equipe, servicos] = await selecao(c, b);
+            await c.query(
+                'UPDATE preferencias_jk SET nome=$1,online=$2,dias=$3,equipe=$4,servicos=$5 WHERE id=1',
+                [texto(b.nome, 100), b.online, b.dias, equipe, servicos],
+            );
             await auditar(
                 c,
                 req.session.usuario.id,
@@ -51,7 +58,7 @@ export function criarOperacao(pool) {
             `SELECT a.id,a.inicio,a.fim,a.status,a.valor,s.nome AS servico,c.nome AS cliente
             FROM agendamentos a JOIN funcionarios f ON a.funcionario_id=f.id
             JOIN servicos s ON s.id=a.servico_id JOIN clientes c ON c.id=a.cliente_id
-            WHERE f.usuario_id=$1 AND (a.inicio AT TIME ZONE $2)::date=$3::date ORDER BY a.inicio`,
+            WHERE f.usuario_id=$1 AND NOT a.teste_arquivado AND (a.inicio AT TIME ZONE $2)::date=$3::date ORDER BY a.inicio`,
             [req.session.usuario.id, fuso, data(req.query.data)],
         );
         res.json(a.rows);
@@ -67,21 +74,13 @@ export function criarOperacao(pool) {
     r.get('/publico', async (req, res) => {
         const p = await preferencias(pool);
         if (!p.online) return res.json({ online: false });
-        const servicos = (
-            await pool.query(
-                'SELECT id,nome,preco,duracao_minutos FROM servicos WHERE ativo ORDER BY nome',
-            )
-        ).rows;
-        const equipe = (
-            await pool.query(`SELECT id,split_part(trim(nome),' ',1) AS nome FROM funcionarios f
-            WHERE ativo AND EXISTS(SELECT 1 FROM horarios h WHERE h.funcionario_id=f.id AND h.ativo)
-            ORDER BY nome,id`)
-        ).rows;
-        res.json({ ...p, servicos, equipe });
+        const opcoes = await catalogo(pool, true);
+        if (!opcoes.equipe.length) return res.json({ online: false });
+        res.json({ ...p, ...opcoes });
     });
     r.get('/publico/horarios', async (req, res) => {
         const b = req.query;
-        await conferir(pool, b.data);
+        await conferir(pool, b.data, id(b.funcionario), id(b.servico));
         const v = await disponiveis(pool, id(b.funcionario), id(b.servico), b.data);
         res.json(v.rows.map((h) => h.horario));
     });
@@ -104,7 +103,19 @@ export function criarOperacao(pool) {
                 'Confira o nome e a autorização para contato.',
             );
             await transacao(pool, async (c) => {
-                await conferir(c, b.data);
+                await c.query('SELECT id FROM preferencias_jk WHERE id=1 FOR SHARE');
+                const {
+                    rows: [item],
+                } = await c.query('SELECT preco,duracao_minutos FROM servicos WHERE id=$1 FOR SHARE', [
+                    serv,
+                ]);
+                await c.query('SELECT id FROM funcionarios WHERE id=$1 FOR SHARE', [prof]);
+                await conferir(c, b.data, prof, serv);
+                validar(
+                    item && b.preco === item.preco && b.duracao === item.duracao_minutos,
+                    'O preço ou a duração mudou. Atualize a página e escolha o serviço novamente.',
+                    409,
+                );
                 const h = await disponiveis(c, prof, serv, b.data);
                 const vaga = h.rows.find((v) => v.horario === b.horario);
                 validar(vaga, 'O horário não está mais disponível.', 409);

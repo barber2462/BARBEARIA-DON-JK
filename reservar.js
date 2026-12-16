@@ -74,17 +74,32 @@ async function iniciar() {
             ),
         ),
     );
-    p.equipe.forEach((f) =>
-        funcionario.add(
-            new Option(
-                f.nome + (p.equipe.filter((i) => i.nome === f.nome).length > 1 ? ' #' + f.id : ''),
-                f.id,
-            ),
-        ),
-    );
+    function profissionais() {
+        const anterior = funcionario.value;
+        funcionario.replaceChildren(new Option('Escolha o profissional', ''));
+        funcionario.disabled = !servico.value;
+        p.equipe
+            .filter((f) => f.servicos.includes(+servico.value))
+            .forEach((f) =>
+                funcionario.add(
+                    new Option(
+                        f.nome +
+                            (p.equipe.filter((i) => i.nome === f.nome).length > 1 ? ' #' + f.id : ''),
+                        f.id,
+                    ),
+                ),
+            );
+        if (Array.from(funcionario.options).some((o) => o.value === anterior))
+            funcionario.value = anterior;
+    }
+    profissionais();
     data.min = data.value = p.hoje;
     data.max = p.limite;
-    servico.onchange = funcionario.onchange = data.onchange = horarios;
+    servico.onchange = () => {
+        profissionais();
+        horarios();
+    };
+    funcionario.onchange = data.onchange = horarios;
     form.hidden = false;
     form.onsubmit = async (e) => {
         e.preventDefault();
@@ -92,7 +107,13 @@ async function iniciar() {
         botao.disabled = true;
         const b = Object.fromEntries(new FormData(form));
         try {
-            await consultar('', { ...b, consentimento: true });
+            const atual = p.servicos.find((s) => s.id === +b.servico);
+            await consultar('', {
+                ...b,
+                preco: atual.preco,
+                duracao: atual.duracao_minutos,
+                consentimento: true,
+            });
             form.reset();
             form.hidden = true;
             recado.textContent =

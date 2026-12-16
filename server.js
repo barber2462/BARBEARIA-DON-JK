@@ -19,6 +19,7 @@ import { criarAgendamentos } from "./agendamentos.js";
 import { criarNotificacoes } from "./notificacoes.js";
 import { criarFinanceiro } from "./financeiro.js";
 import { criarComissoes } from "./comissoes.js";
+import { criarPreparo } from "./preparo.js";
 import { criarOperacao } from "./operacao.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -164,8 +165,9 @@ app.use("/api/agendamentos", criarAgendamentos(pool));
 app.use("/api/notificacoes", criarNotificacoes(pool));
 app.use("/api/financeiro", criarFinanceiro(pool));
 app.use("/api/comissoes", criarComissoes(pool));
+app.use("/api/preparo", criarPreparo(pool));
 app.use("/api", criarOperacao(pool));
-for (const arquivo of ["painel.js","painel.css","reservar.js","manifest.webmanifest","jk192.png","jk512.png","sw.js"]) {
+for (const arquivo of ["copia.js","painel.js","painel.css","reservar.js","manifest.webmanifest","jk192.png","jk512.png","sw.js"]) {
     app.get("/"+arquivo,(req,res)=>res.sendFile(path.join(__dirname,arquivo)));
 }
 app.get("/reservar",(req,res)=>res.sendFile(path.join(__dirname,"reservar.html")));
@@ -189,7 +191,7 @@ app.get("/api/health", async (req, res) => {
             sistema: "BARBEARIA DON JK",
             servidor: "online",
             banco_de_dados: "conectado",
-            versao: "2.0.0"
+            versao: "2.1.0"
         });
 
     } catch {

@@ -2,6 +2,14 @@
 
 Sistema em português para atendimento, agenda e controle de caixa. Node.js 22, Express e PostgreSQL. As datas comerciais usam o fuso de Manaus.
 
+## Primeiro uso
+
+1. Acesse como proprietário. Em **Equipe e horários**, confira as contas, desative os acessos de demonstração que não usa e cadastre os profissionais reais. Informe e-mail, senha inicial, comissão e turnos. Para almoço ou intervalo, salve dois períodos sem sobreposição no mesmo dia.
+2. Em **Serviços e combos**, confira os preços e as durações. Os serviços gratuitos continuam disponíveis no atendimento interno.
+3. Em **Configurações**, confira a equipe, os turnos e o catálogo. Se aparecer **Atendimentos de teste**, revise os dados antes de usar **Arquivar teste**. O sistema permite arquivar e restaurar pelo mesmo painel. Só entram na lista registros encerrados com a palavra “teste” nos nomes do cliente e do profissional, sem vínculo com recebimento, repasse pago, vale ou pedido online. A operação preserva os cadastros e o histórico, sai dos totais e não lança dinheiro.
+4. Para receber pedidos externos, marque os profissionais e os serviços desejados, escolha **Aceitar pedidos pelo link público** e salve. Confira **Ver página de reservas** antes de compartilhar. Os novos cadastros ficam internos até serem selecionados. Entradas identificadas como teste e profissionais sem turno ficam fora da página. Um horário exige tempo suficiente para o serviço. Desmarque a opção e salve para fechar os pedidos.
+5. A recepção pode consultar os profissionais ativos para operar a agenda. Só o proprietário gerencia perfis, comissões e turnos. A troca do e-mail de acesso, a desativação ou a redefinição da senha de um membro invalida sessões e links de recuperação anteriores.
+
 ## Uso
 
 - **Agenda** permite confirmar, iniciar e concluir um atendimento. Escolha Pix, dinheiro, débito, crédito, vale-presente ou receber depois. A comissão é calculada na conclusão e mantém o valor da época.
@@ -14,7 +22,7 @@ Sistema em português para atendimento, agenda e controle de caixa. Node.js 22, 
 - **Configurações** controla os pedidos em /reservar. O padrão é fechado. Ao ativar, a página expõe preços, serviços, primeiros nomes e horários disponíveis. Pedidos aguardam a equipe em **Pedidos online**. A confirmação revalida a vaga. A equipe deve responder ao cliente pelo telefone. Não há envio automático de WhatsApp ou SMS.
 - **Aplicativo** pode ser adicionado à tela inicial em navegadores compatíveis com instalação de PWA por HTTPS. O acesso aos dados requer internet. A tela sem conexão não armazena dados pessoais.
 
-O sistema registra pagamentos já realizados e não faz transferências. Os dados de atendimentos antigos não geram recebimentos retroativos. Confira os casos sem registro antes de lançar qualquer entrada. Os totais de produção e comissões incluem registros de teste que existirem na base selecionada.
+O sistema registra pagamentos já realizados e não faz transferências. Os dados de atendimentos antigos não geram recebimentos retroativos. Confira os casos sem registro antes de lançar qualquer entrada. Os totais de produção e comissões incluem testes até o seu arquivamento.
 
 ## Operação
 
@@ -22,6 +30,18 @@ O sistema registra pagamentos já realizados e não faz transferências. Os dado
 2. Use NODE_ENV=production atrás de um proxy HTTPS confiável. Para desenvolvimento local em HTTP, use NODE_ENV=development. A recuperação de acesso por e-mail requer APP_URL, EMAIL_FROM e RESEND_API_KEY.
 3. Execute npm ci e npm start. No início, database.sql cria estruturas ausentes em uma transação. A extensão btree_gist precisa estar disponível. A atualização V2 mantém as contas, a agenda e os registros antigos. Faça backup antes de atualizações de produção.
 4. Verifique /api/health. Para retornar à versão anterior do código, reverta o commit de atualização preservando as colunas adicionais. Não apague tabelas. A V1 não registra os novos recebimentos.
+
+## Cópia de gestão
+
+Em **Configurações**, use **Baixar cópia protegida**. Confirme a senha da conta e escolha uma frase separada. O navegador cifra o arquivo .jk com AES-GCM e verifica a leitura antes de iniciar o download. Guarde o arquivo e a frase em lugares seguros e separados. O arquivo contém dados pessoais e financeiros, códigos de vales, cadastros e histórico operacional. São excluídas senhas, sessões, tokens e notificações. Mantenha também backups completos do PostgreSQL na hospedagem e valide a restauração em ambiente isolado.
+
+Para conferir a leitura local no Node 22, use Bash na pasta do projeto. A frase entra pela entrada padrão. O comando só verifica o arquivo. Para extrair os dados em JSON, acrescente um nome de arquivo novo como segundo argumento de abrir-copia.mjs. O JSON resultante contém dados sensíveis em texto aberto. Não há importação automática no banco.
+
+```bash
+read -rs -p "Frase da cópia " frase
+printf '%s' "$frase" | node abrir-copia.mjs arquivo.jk
+unset frase
+```
 
 ## Verificação local
 

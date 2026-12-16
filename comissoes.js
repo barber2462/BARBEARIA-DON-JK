@@ -15,7 +15,7 @@ export function criarComissoes(pool) {
                    COALESCE(c.pago,false) AS pago,c.pago_em,c.forma_pagamento
             FROM comissoes c JOIN funcionarios f ON f.id=c.funcionario_id
             JOIN agendamentos a ON a.id=c.agendamento_id JOIN servicos s ON s.id=a.servico_id
-            WHERE ${intervalo('c.criado_em')}
+            WHERE NOT a.teste_arquivado AND ${intervalo('c.criado_em')}
               AND ($4::int IS NULL OR f.usuario_id=$4)
               AND ($5::int IS NULL OR c.funcionario_id=$5)
             ORDER BY c.criado_em DESC,c.id DESC`,
@@ -28,6 +28,11 @@ export function criarComissoes(pool) {
             operador = req.session.usuario.id;
         const meio = forma(req.body?.forma);
         const registro = await transacao(pool, async (c) => {
+            // Mesma trava usada no arquivamento e no recebimento.
+            const disponivel = await c.query(`SELECT a.id FROM agendamentos a
+                JOIN comissoes cm ON cm.agendamento_id=a.id
+                WHERE cm.id=$1 AND NOT a.teste_arquivado FOR UPDATE OF a`, [numero]);
+            validar(disponivel.rowCount, 'Comissão indisponível. Atualize a lista.', 409);
             const {
                 rows: [item],
             } = await c.query(

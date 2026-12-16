@@ -217,6 +217,15 @@ function renderComissoes(el, lista, atualizar, nome) {
         filtros,
         out,
     );
+    if (donoJK() && lista.some((x) => !x.pago && /\bteste\b/i.test(x.profissional))) {
+        const aviso = temp(
+            'p',
+            'Há um profissional com nome de teste. Confira os atendimentos antes de registrar um repasse. ',
+            'aviso-config',
+        );
+        aviso.append(acaoJK('Revisar testes', () => abrirModulo('Configuracoes')));
+        el.insertBefore(aviso, filtros);
+    }
     const pintar = () => {
         const itens = lista.filter(
             (r) =>
@@ -591,45 +600,186 @@ async function gestorVales(el) {
     );
 }
 async function preferenciasJK(el) {
-    const p = await api('/api/preferencias');
+    const [p, op] = await Promise.all([api('/api/preferencias'), api('/api/preparo')]);
+    const prontos = op.equipe.filter((f) => f.minutos > 0);
+    const listas = temp('div', undefined, 'acoes');
+    listas.append(
+        acaoJK('Equipe e horários', () => abrirModulo('Funcionarios')),
+        acaoJK('Serviços e combos', () => abrirModulo('Servicos')),
+    );
+    const estado = temp('p', undefined, 'aviso-config');
+    const publicado = (online) => {
+        estado.textContent = online
+            ? 'Pedidos online abertos. A equipe precisa confirmar cada solicitação.'
+            : 'Pedidos online fechados. A agenda interna continua disponível.';
+        estado.classList.toggle('liberado', online);
+    };
+    publicado(
+        p.online &&
+            prontos.some(
+                (f) =>
+                    f.selecionado &&
+                    op.servicos.some((s) => s.selecionado && f.minutos >= s.duracao_minutos),
+            ),
+    );
+    el.append(
+        estado,
+        cardsJK([
+            ['Profissionais ativos', op.equipe.length, '', 'Sem contas de teste'],
+            ['Com horários', prontos.length, '', 'Com turno cadastrado'],
+            ['Serviços e combos', op.servicos.length, '', 'Ativos e com preço'],
+        ]),
+        listas,
+        temp('h3', 'Reservas pelo link público'),
+    );
     const f = temp('form', undefined, 'preferencias');
-    f.innerHTML = `<label>Nome na página de reservas<input required name="nome" maxlength="100"></label>
-        <label>Antecedência máxima, em dias<input type="number" name="dias" min="1" max="90" required></label>
+    f.innerHTML = `<div class="dados-reserva"><label>Nome da barbearia<input required name="nome" maxlength="100"></label>
+        <label>Antecedência em dias<input type="number" name="dias" min="1" max="90" required></label></div>
+        <p class="hint">Marque o que deve aparecer para os clientes. A página mostra o primeiro nome do profissional, as vagas, o preço e a duração. Novos cadastros só aparecem depois de selecionados.</p>
+        <fieldset><legend>Profissionais</legend><div class="checks"></div></fieldset>
+        <fieldset><legend>Serviços e combos</legend><div class="checks"></div></fieldset>
+        <p class="hint" id="pendenciaJK"></p>
         <label class="check"><input type="checkbox" name="online"> Aceitar pedidos pelo link público</label>
-        <p class="hint">Ao ativar, ficam públicos os serviços, preços, primeiros nomes da equipe e horários disponíveis. A recepção confirma cada pedido e entra em contato com o cliente.</p>
-        <button>Salvar configurações</button> <span role="status"></span>`;
+        <div class="acoes salvar-jk"><button type="submit">Salvar configurações</button><a href="/reservar" target="_blank" rel="noopener">Ver página de reservas</a></div>
+        <output role="status"></output>`;
     f.elements.nome.value = p.nome;
     f.elements.dias.value = p.dias;
     f.elements.online.checked = p.online;
+    const [listaEquipe, listaServicos] = f.querySelectorAll('.checks');
+    function opcao(destino, campo, item, descricao, desabilitado = false) {
+        const l = temp('label'),
+            c = temp('input');
+        c.type = 'checkbox';
+        c.name = campo;
+        c.value = item.id;
+        c.disabled = desabilitado;
+        c.checked = item.selecionado && !desabilitado;
+        l.append(c, document.createTextNode(descricao));
+        destino.append(l);
+    }
+    op.equipe.forEach((x) =>
+        opcao(listaEquipe, 'equipe', x, x.nome + (x.minutos ? '' : ' · sem horário'), !x.minutos),
+    );
+    op.servicos.forEach((s) =>
+        opcao(
+            listaServicos,
+            'servicos',
+            s,
+            s.nome + ' · ' + valorBR(s.preco) + ' · ' + s.duracao_minutos + ' min',
+        ),
+    );
+    if (!op.equipe.length)
+        listaEquipe.append(temp('p', 'Cadastre um profissional e defina os dias de trabalho.', 'hint'));
+    if (!op.servicos.length)
+        listaServicos.append(temp('p', 'Cadastre um serviço com preço e duração.', 'hint'));
+    function validarSelecao() {
+        const dados = new FormData(f);
+        const equipe = op.equipe.filter((x) => dados.getAll('equipe').includes(String(x.id)));
+        const servicos = op.servicos.filter((x) => dados.getAll('servicos').includes(String(x.id)));
+        const pronto =
+            equipe.length &&
+            servicos.length &&
+            equipe.every((x) => servicos.some((s) => s.duracao_minutos <= x.minutos)) &&
+            servicos.every((s) => equipe.some((x) => x.minutos >= s.duracao_minutos));
+        f.querySelector('#pendenciaJK').textContent = pronto
+            ? 'Seleção compatível com os turnos cadastrados.'
+            : !servicos.length || !equipe.length
+              ? 'Para abrir as reservas, selecione pelo menos um profissional com horário e um serviço.'
+              : 'Ajuste os turnos ou a seleção para que a duração de cada serviço caiba em um turno disponível.';
+        f.elements.online.disabled = !pronto && !f.elements.online.checked;
+        return { equipe: equipe.map((x) => x.id), servicos: servicos.map((x) => x.id) };
+    }
+    const msg = f.querySelector('output');
+    f.onchange = () => {
+        msg.textContent = '';
+        validarSelecao();
+    };
+    validarSelecao();
     f.onsubmit = async (e) => {
         e.preventDefault();
-        const b = f.querySelector('button'),
-            msg = f.querySelector('span');
+        const b = f.querySelector('button');
         b.disabled = true;
         try {
-            await api('/api/preferencias', 'PUT', {
+            const salvo = await api('/api/preferencias', 'PUT', {
                 nome: f.elements.nome.value,
                 dias: +f.elements.dias.value,
                 online: f.elements.online.checked,
+                ...validarSelecao(),
             });
+            publicado(salvo.online);
             msg.textContent = 'Configurações salvas.';
-        } catch (err) {
-            msg.textContent = err.message;
+        } catch (e) {
+            msg.textContent = e.message;
         } finally {
             b.disabled = false;
         }
     };
+    f.querySelector('.salvar-jk').append(
+        acaoJK('Copiar link', async () => {
+            await navigator.clipboard.writeText(new URL('/reservar', location.origin).href);
+            msg.textContent = 'Link copiado.';
+        }),
+    );
+    el.append(f);
+    if (op.testes.length) {
+        const area = temp('div');
+        el.append(
+            temp('h3', 'Atendimentos de teste'),
+            temp(
+                'p',
+                'Arquivar retira o atendimento da agenda, dos totais e dos valores a pagar e receber. Você pode restaurá-lo aqui. Nenhum pagamento é feito.',
+                'hint',
+            ),
+            area,
+        );
+        const listar = () =>
+            area.replaceChildren(
+                tabelaJK(
+                    ['Atendimento', 'Cliente', 'Profissional', 'Comissão', 'Situação', 'Ação'],
+                    op.testes.map((t) => [
+                        '#' + t.id + ' · ' + t.servico + ' · ' + quando(t.inicio),
+                        t.cliente,
+                        t.profissional,
+                        t.comissao == null ? '—' : valorBR(t.comissao),
+                        t.arquivado ? 'Arquivado' : 'Nos registros',
+                        acaoJK(t.arquivado ? 'Restaurar' : 'Arquivar teste', async () => {
+                            if (
+                                !confirm(
+                                    (t.arquivado ? 'Restaurar' : 'Arquivar') +
+                                        ' o atendimento de teste #' +
+                                        t.id +
+                                        '?',
+                                )
+                            )
+                                return;
+                            await api('/api/preparo/testes/' + t.id, 'PATCH', { arquivar: !t.arquivado });
+                            t.arquivado = !t.arquivado;
+                            listar();
+                        }),
+                    ]),
+                ),
+            );
+        listar();
+    }
     el.append(
-        f,
+        temp('h3', 'Recuperação de senha'),
+        temp(
+            'p',
+            op.email
+                ? 'Configuração de e-mail presente. Para testar a entrega, use “Esqueci minha senha” na tela de entrada.'
+                : 'A recuperação por e-mail depende da configuração do remetente, da chave de envio e do endereço do site na hospedagem.',
+            'hint',
+        ),
+    );
+    copiaJK(el);
+
+    el.append(
         temp('h3', 'Acesso por perfil'),
         tabelaJK(
             ['Perfil', 'Acesso'],
             [
                 ['Proprietário', 'Todos os módulos e registro de repasses.'],
-                [
-                    'Recepção',
-                    'Atendimentos, equipe, horários, clientes, pedidos, vales e recebimentos na agenda.',
-                ],
+                ['Recepção', 'Agenda, clientes, consulta de serviços, pedidos, vales e recebimentos.'],
                 ['Funcionário', 'Apenas a própria agenda, notificações e comissões.'],
             ],
         ),
@@ -854,3 +1004,50 @@ $('menuCel').onclick = () => {
     b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
 };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+function copiaJK(el) {
+    const d = temp('details'),
+        f = temp('form', undefined, 'preferencias');
+    d.append(temp('summary', 'Baixar cópia protegida'), f);
+    f.innerHTML = `<p class="hint">Inclui dados pessoais, agenda, caixa, comissões, vales, configurações e atividades. A cópia é criptografada neste aparelho. Guarde a frase separada do arquivo. Sem ela não será possível abrir a cópia. O backup completo da hospedagem continua necessário.</p>
+    <label>Senha atual do proprietário<input name="senha" required type="password" autocomplete="current-password"></label>
+    <label>Frase exclusiva da cópia, com 12 caracteres ou mais<input name="frase" required minlength="12" type="password" autocomplete="new-password"></label>
+    <label>Repita a frase<input name="confirmar" required minlength="12" type="password" autocomplete="new-password"></label>
+    <button>Baixar arquivo .jk</button> <output role="status"></output>`;
+    f.onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = f.querySelector('output'),
+            btn = f.querySelector('button');
+        if (btn.disabled) return;
+        const { senha, frase, confirmar } = Object.fromEntries(new FormData(f));
+        if (frase !== confirmar || frase === senha) {
+            msg.textContent =
+                'Use uma frase diferente da senha de acesso e repita a mesma frase nos dois campos.';
+            return;
+        }
+        btn.disabled = true;
+        try {
+            if (!window.crypto?.subtle)
+                throw new Error('Abra a página por HTTPS em um navegador atualizado.');
+            msg.textContent = 'Preparando a cópia…';
+            const { proteger, abrir } = await import('/copia.js');
+            const dados = await api('/api/preparo/exportar', 'POST', { senha });
+            const blob = await proteger(dados, frase);
+            await abrir(new Uint8Array(await blob.arrayBuffer()), frase);
+            if (!f.isConnected || !donoJK()) return;
+            const link = temp('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'Don-JK-' + hojeJK() + '.jk';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+            f.reset();
+            msg.textContent = 'Cópia verificada. Confira os downloads do navegador.';
+        } catch (e) {
+            msg.textContent = e.message;
+        } finally {
+            f.elements.senha.value = '';
+            btn.disabled = false;
+        }
+    };
+    el.append(temp('h3', 'Cópia dos dados de gestão'), d);
+}

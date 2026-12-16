@@ -42,7 +42,7 @@ export function criarHorarios(pool) {
     });
 
     // Salvar horarios do funcionario
-    router.put("/:id", async (req, res) => {
+    router.put("/:id", exigirCargo("proprietario"), async (req, res) => {
         let client;
 
         try {

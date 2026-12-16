@@ -67,7 +67,7 @@ export function criarAgendamentos(pool) {
                     ON f.id = a.funcionario_id
                  JOIN servicos s
                     ON s.id = a.servico_id
-                 WHERE
+                 WHERE NOT a.teste_arquivado AND
                     (a.inicio AT TIME ZONE $2)::date = $1::date
                  ORDER BY a.inicio`,
                 [data, fuso]
@@ -307,7 +307,7 @@ export function criarAgendamentos(pool) {
         const resultado = await client.query(
             `UPDATE agendamentos
              SET status = $1, concluido_em = CASE WHEN $1='concluido' THEN NOW() ELSE concluido_em END
-             WHERE id = $2
+             WHERE id = $2 AND NOT teste_arquivado
              AND status = ANY($3::varchar[])
              AND (
                 $1 NOT IN (

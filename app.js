@@ -140,7 +140,7 @@ async function verificarSessao() {
 function abrirFuncionarios() {
     if (
         !usuarioAtual ||
-        !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
+        usuarioAtual.cargo !== "proprietario"
     ) {
         return;
     }

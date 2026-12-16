@@ -1,6 +1,11 @@
 
 import express from "express";
-import { protegerSenha } from "./auth.js";
+import { protegerSenha, exigirCargo } from "./auth.js";
+
+async function invalidarRecuperacao(client, id) {
+    await client.query(`UPDATE recuperacao_senhas SET utilizado_em=now()
+        WHERE usuario_id=$1 AND utilizado_em IS NULL`, [id]);
+}
 
 export function criarFuncionarios(pool) {
     const router = express.Router();
@@ -50,6 +55,12 @@ export function criarFuncionarios(pool) {
     // Listar equipe
     router.get("/", async (req, res) => {
         try {
+            if (req.operador.cargo === "recepcao") {
+                const { rows } = await pool.query(`SELECT f.id AS funcionario_id, f.nome, f.ativo
+                    FROM funcionarios f JOIN usuarios u ON f.usuario_id=u.id
+                    WHERE f.ativo AND u.ativo AND u.cargo='funcionario' ORDER BY f.nome`);
+                return res.json(rows);
+            }
             const resultado = await pool.query(
                 `SELECT
                     u.id AS usuario_id,
@@ -80,6 +91,8 @@ export function criarFuncionarios(pool) {
             });
         }
     });
+
+    router.use(exigirCargo("proprietario"));
 
     // Cadastrar membro da equipe
     router.post("/", async (req, res) => {
@@ -241,7 +254,7 @@ export function criarFuncionarios(pool) {
 
             const resultado = await client.query(
                 `UPDATE usuarios
-                 SET ativo = $1
+                 SET ativo = $1, versao_sessao = versao_sessao + 1
                  WHERE id = $2
                    AND cargo <> 'proprietario'
                    AND ($3 = 'proprietario'
@@ -258,6 +271,7 @@ export function criarFuncionarios(pool) {
                 });
             }
 
+            await invalidarRecuperacao(client, id);
             await client.query(
                 `UPDATE funcionarios
                  SET ativo = $1
@@ -341,9 +355,11 @@ export function criarFuncionarios(pool) {
             client = await pool.connect();
             await client.query("BEGIN");
 
+            const anterior = await client.query("SELECT email FROM usuarios WHERE id=$1 FOR UPDATE", [id]);
             const resultado = await client.query(
                 `UPDATE usuarios
-                 SET nome = $1, email = $2
+                 SET nome = $1, email = $2,
+                     versao_sessao = versao_sessao + CASE WHEN email <> $2::varchar THEN 1 ELSE 0 END
                  WHERE id = $3
                    AND cargo <> 'proprietario'
                    AND ($4 = 'proprietario'
@@ -366,6 +382,7 @@ export function criarFuncionarios(pool) {
             }
 
             const usuario = resultado.rows[0];
+            if (anterior.rows[0].email !== usuario.email) await invalidarRecuperacao(client, id);
 
             if (usuario.cargo === "funcionario") {
                 await client.query(
@@ -458,7 +475,7 @@ export function criarFuncionarios(pool) {
 
             const resultado = await client.query(
                 `UPDATE usuarios
-                 SET senha_hash = $1
+                 SET senha_hash = $1, versao_sessao = versao_sessao + 1
                  WHERE id = $2
                    AND cargo IN ('funcionario', 'recepcao')
                  RETURNING id, nome`,
@@ -473,6 +490,7 @@ export function criarFuncionarios(pool) {
                 });
             }
 
+            await invalidarRecuperacao(client, id);
             // Remover sessoes existentes
             await client.query(
                 `DELETE FROM sessoes

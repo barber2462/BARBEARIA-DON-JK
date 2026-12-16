@@ -105,7 +105,7 @@ export function criarClientes(pool) {
             s.nome AS servico,f.nome AS profissional
             FROM agendamentos a JOIN servicos s ON s.id=a.servico_id
             JOIN funcionarios f ON f.id=a.funcionario_id
-            WHERE a.cliente_id=$1 ORDER BY a.inicio DESC,a.id DESC`, [id]);
+            WHERE a.cliente_id=$1 AND NOT a.teste_arquivado ORDER BY a.inicio DESC,a.id DESC`, [id]);
         res.json(r.rows);
     });
 

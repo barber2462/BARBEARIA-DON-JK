@@ -26,6 +26,8 @@ export function criarNotificacoes(pool) {
                 FROM notificacoes
                 WHERE usuario_id = $1
                 AND programada_para <= NOW()
+                AND NOT EXISTS (SELECT 1 FROM agendamentos a
+                    WHERE a.id=notificacoes.agendamento_id AND a.teste_arquivado)
                 ORDER BY programada_para DESC, id DESC
                 LIMIT 100
             `, [usuarioId]);
@@ -51,6 +53,8 @@ export function criarNotificacoes(pool) {
                 WHERE usuario_id = $1
                 AND lida = FALSE
                 AND programada_para <= NOW()
+                AND NOT EXISTS (SELECT 1 FROM agendamentos a
+                    WHERE a.id=notificacoes.agendamento_id AND a.teste_arquivado)
             `, [req.session.usuario.id]);
 
             res.json({
@@ -75,6 +79,8 @@ export function criarNotificacoes(pool) {
                 WHERE usuario_id = $1
                 AND lida = FALSE
                 AND programada_para <= NOW()
+                AND NOT EXISTS (SELECT 1 FROM agendamentos a
+                    WHERE a.id=notificacoes.agendamento_id AND a.teste_arquivado)
             `, [req.session.usuario.id]);
 
             res.json({ sucesso: true });
@@ -106,6 +112,8 @@ export function criarNotificacoes(pool) {
                 WHERE id = $1
                 AND usuario_id = $2
                 AND programada_para <= NOW()
+                AND NOT EXISTS (SELECT 1 FROM agendamentos a
+                    WHERE a.id=notificacoes.agendamento_id AND a.teste_arquivado)
                 RETURNING id
             `, [id, req.session.usuario.id]);
 

@@ -1,3 +1,4 @@
+import { abrir, proteger } from './copia.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -207,14 +208,37 @@ test('integração HTTP e PostgreSQL em uma base local descartável', { skip: !c
             telefone: '92999999999',
             consentimento: true,
             servico: s.servico.id,
+            preco: '40.00',
+            duracao: 35,
             funcionario: 1,
             data: dias.amanha,
             horario: '09:00',
         };
         await http('anon', 'publico', b, 'POST', 403);
-        await http('dono', 'preferencias', { online: true, nome: 'JK', dias: 15 }, 'PUT');
+        const p = { online: true, nome: 'JK', dias: 15, equipe: [1], servicos: [s.servico.id] };
+        await http('dono', 'preferencias', { ...p, equipe: [] }, 'PUT', 400);
+        await http('dono', 'preferencias', { ...p, equipe: [2] }, 'PUT', 400);
+        await http('dono', 'preferencias', { ...p, servicos: [3] }, 'PUT', 400);
+        await http('dono', 'preferencias', p, 'PUT');
+        await http('anon', 'publico', { ...b, servico: 1 }, 'POST', 409);
+        await http(
+            'anon',
+            'publico/horarios?funcionario=1&servico=1&data=' + dias.amanha,
+            null,
+            'GET',
+            409,
+        );
         const publico = await http('anon', 'publico');
-        assert.deepEqual(Object.keys(publico.equipe[0]).sort(), ['id', 'nome']);
+        assert.deepEqual(Object.keys(publico.equipe[0]).sort(), ['id', 'nome', 'servicos']);
+        assert.deepEqual(
+            publico.servicos.map((s) => s.id),
+            p.servicos,
+        );
+        assert.deepEqual(
+            publico.equipe.map((f) => f.id),
+            p.equipe,
+        );
+        await http('anon', 'publico', { ...b, preco: '30.00' }, 'POST', 409);
         await http('anon', 'publico', b, 'POST', 201);
         await http('anon', 'publico', { ...b, telefone: '92988888888' }, 'POST', 201);
         await http('anon', 'pedidos', null, 'GET', 401);
@@ -227,6 +251,101 @@ test('integração HTTP e PostgreSQL em uma base local descartável', { skip: !c
         assert.ok((await http('barba', 'notificacoes')).some((n) => n.tipo === 'nova_reserva'));
         assert.equal((await http('outro', 'notificacoes')).length, 0);
     });
+    await t.test('recepção opera agenda sem alterar contas, comissões e turnos', async () => {
+        const equipe = await http('mesa', 'funcionarios');
+        assert.deepEqual(Object.keys(equipe[0]).sort(), ['ativo', 'funcionario_id', 'nome']);
+        for (const [caminho, metodo] of [
+            ['funcionarios', 'POST'],
+            ['funcionarios/2', 'PUT'],
+            ['funcionarios/2/status', 'PATCH'],
+            ['funcionarios/2', 'DELETE'],
+            ['funcionarios/2/senha', 'PATCH'],
+            ['horarios/1', 'PUT'],
+        ])
+            await http('mesa', caminho, {}, metodo, 403);
+        await http('mesa', 'preparo', null, 'GET', 403);
+        await http('anon', 'preparo', null, 'GET', 401);
+        const [{ id: usuario }] = await q("SELECT id FROM usuarios WHERE nome='outro'");
+        await q(
+            `INSERT INTO recuperacao_senhas (usuario_id,token_hash,expira_em) VALUES($1,'token-local',now()+interval '15 minutes')`,
+            [usuario],
+        );
+        await http(
+            'dono',
+            'funcionarios/' + usuario,
+            { nome: 'outro', email: 'novo@jk.test', comissao: 40 },
+            'PUT',
+        );
+        assert.ok(
+            (await q('SELECT utilizado_em FROM recuperacao_senhas WHERE usuario_id=$1', [usuario]))[0]
+                .utilizado_em,
+        );
+        await http('outro', 'comissoes' + filtro, null, 'GET', 401);
+        await http('outro', 'auth/login', { email: 'novo@jk.test', senha });
+    });
+    await t.test('apenas o proprietário com senha válida exporta uma cópia sem credenciais', async () => {
+        await http('barba', 'preparo/exportar', { senha }, 'POST', 403);
+        await http('mesa', 'preparo/exportar', { senha }, 'POST', 403);
+        await http('dono', 'preparo/exportar', { senha: 'incorreta' }, 'POST', 403);
+        const copia = await http('dono', 'preparo/exportar', { senha });
+        assert.equal(copia.dados.usuarios.length, 4);
+        assert.ok(copia.dados.financeiro.length);
+        assert.doesNotMatch(
+            JSON.stringify(copia),
+            /senha_hash|sessoes|recuperacao_senhas|token-local|versao_sessao/,
+        );
+        const frase = randomUUID();
+        const bytes = new Uint8Array(await (await proteger(copia, frase)).arrayBuffer());
+        assert.deepEqual(await abrir(bytes, frase), copia);
+        await assert.rejects(abrir(bytes, randomUUID()));
+        bytes[bytes.length - 1] ^= 1;
+        await assert.rejects(abrir(bytes, frase));
+    });
+    await t.test('arquivamento reversível sem retirar vendas reais, vales ou repasses', async () => {
+        await q("UPDATE funcionarios SET nome='Barbeiro Teste profissional' WHERE id=1");
+        await concluir(31, 'pendente');
+        const [com] = await q('SELECT id FROM comissoes WHERE agendamento_id=31');
+        const anteriores = (await http('dono', 'financeiro' + filtro)).movimentos;
+        const lista = await http('dono', 'preparo');
+        assert.ok(!lista.equipe.some((x) => x.id === 1));
+        assert.deepEqual(await http('anon', 'publico'), { online: false });
+        assert.ok(lista.testes.some((x) => x.id === 31));
+        assert.ok(!lista.testes.some((x) => [27, 29, 30].includes(x.id)));
+        const alterar = (n, arquivar = true, esperado = 200, quem = 'dono') =>
+            http(quem, 'preparo/testes/' + n, { arquivar }, 'PATCH', esperado);
+        await alterar(27, true, 409);
+        await alterar(29, true, 409);
+        await alterar(31, true, 403, 'mesa');
+        await alterar(31);
+        assert.ok(!(await http('dono', 'comissoes' + filtro)).some((x) => x.agendamento_id === 31));
+        assert.ok(!(await http('dono', 'financeiro' + filtro)).atendimentos.some((x) => x.id === 31));
+        await http('mesa', 'financeiro/receber/31', { forma: 'Pix' }, 'POST', 409);
+        await http('dono', 'comissoes/' + com.id + '/pagar', { forma: 'Pix' }, 'POST', 409);
+        await c.query(sql);
+        await alterar(31, false);
+        assert.ok((await http('dono', 'comissoes' + filtro)).some((x) => x.agendamento_id === 31));
+        assert.deepEqual((await http('dono', 'financeiro' + filtro)).movimentos, anteriores);
+        await q("UPDATE funcionarios SET nome='barba' WHERE id=1");
+        await alterar(31, true, 409);
+    });
+    await t.test(
+        'novo funcionário permanece interno até ser selecionado e perde acesso ao ser desativado',
+        async () => {
+            const pessoa = { nome: 'Rafael', email: 'rafael@jk.test', senha: randomUUID(), comissao: 45 };
+            const { usuario } = await http('dono', 'funcionarios', pessoa, 'POST', 201);
+            const f = (await http('dono', 'funcionarios')).find((x) => x.usuario_id === usuario.id);
+            const turno = { dia_semana: 1, hora_inicio: '09:00', hora_fim: '12:00' };
+            await http('dono', 'horarios/' + f.funcionario_id, { horarios: [turno, turno] }, 'PUT', 400);
+            await http('dono', 'horarios/' + f.funcionario_id, { horarios: [turno] }, 'PUT');
+            const op = await http('dono', 'preparo');
+            assert.equal(op.equipe.find((e) => e.id === f.funcionario_id).minutos, 180);
+            assert.ok(!(await http('anon', 'publico')).equipe.some((e) => e.id === f.funcionario_id));
+            await http('rafael', 'auth/login', pessoa);
+            for (const ativo of [false, true])
+                await http('dono', 'funcionarios/' + usuario.id + '/status', { ativo }, 'PATCH');
+            await http('rafael', 'minha-agenda?data=' + dias.hoje, null, 'GET', 401);
+        },
+    );
     await t.test('reaplicar o SQL preserva histórico e permissões', async () => {
         await c.query(sql);
         assert.equal((await q('SELECT pago FROM comissoes WHERE id=1'))[0].pago, true);
