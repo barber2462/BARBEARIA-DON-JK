@@ -17,6 +17,9 @@ import { criarServicos } from "./servicos.js";
 import { criarClientes } from "./clientes.js";
 import { criarAgendamentos } from "./agendamentos.js";
 import { criarNotificacoes } from "./notificacoes.js";
+import { criarFinanceiro } from "./financeiro.js";
+import { criarComissoes } from "./comissoes.js";
+import { criarOperacao } from "./operacao.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const production = process.env.NODE_ENV === "production";
@@ -159,6 +162,13 @@ app.use("/api/servicos", criarServicos(pool));
 app.use("/api/clientes", criarClientes(pool));
 app.use("/api/agendamentos", criarAgendamentos(pool));
 app.use("/api/notificacoes", criarNotificacoes(pool));
+app.use("/api/financeiro", criarFinanceiro(pool));
+app.use("/api/comissoes", criarComissoes(pool));
+app.use("/api", criarOperacao(pool));
+for (const arquivo of ["painel.js","painel.css","reservar.js","manifest.webmanifest","jk192.png","jk512.png","sw.js"]) {
+    app.get("/"+arquivo,(req,res)=>res.sendFile(path.join(__dirname,arquivo)));
+}
+app.get("/reservar",(req,res)=>res.sendFile(path.join(__dirname,"reservar.html")));
 // JavaScript da interface
 app.get("/app.js", (req, res) => {
     res.sendFile(path.join(__dirname, "app.js"));
@@ -179,7 +189,7 @@ app.get("/api/health", async (req, res) => {
             sistema: "BARBEARIA DON JK",
             servidor: "online",
             banco_de_dados: "conectado",
-            versao: "1.0.0"
+            versao: "2.0.0"
         });
 
     } catch {
@@ -199,6 +209,10 @@ app.use((req, res) => {
 
 // Tratamento de erros
 app.use((erro, req, res, next) => {
+    if (erro.statusJK) return res.status(erro.statusJK).json({erro:erro.message});
+    if (erro.code==="23505" || erro.code==="23P01")
+        return res.status(409).json({erro:"Registro já processado ou horário indisponível. Atualize a tela."});
+    if (erro.type==="entity.parse.failed") return res.status(400).json({erro:"JSON inválido."});
     console.error("Erro interno:", erro.message);
 
     res.status(500).json({

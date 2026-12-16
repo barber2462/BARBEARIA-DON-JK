@@ -1,13 +1,14 @@
 
 {
   "name": "barbearia-don-jk",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Sistema de gestão e agendamento online da Barbearia Don JK",
   "private": true,
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test testes.mjs"
   },
   "engines": {
     "node": "22.x"

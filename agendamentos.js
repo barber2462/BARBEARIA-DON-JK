@@ -1,4 +1,5 @@
 
+import { receber } from './financeiro.js';
 import express from "express";
 import { exigirCargo } from "./auth.js";
 
@@ -52,7 +53,13 @@ export function criarAgendamentos(pool) {
                     a.fim,
                     a.valor,
                     a.status,
-                    a.observacoes
+                    a.observacoes,
+                    CASE WHEN a.status='concluido' THEN
+                        CASE WHEN a.valor=0 THEN 'Cortesia'
+                             WHEN EXISTS (SELECT 1 FROM vale_presentes v WHERE v.agendamento_id=a.id) THEN 'Vale-presente'
+                             ELSE (SELECT COALESCE(m.forma_pagamento,'Registrado') FROM financeiro m
+                                   WHERE m.agendamento_id=a.id AND m.tipo='receita' ORDER BY m.id LIMIT 1) END
+                    END AS recebimento
                  FROM agendamentos a
                  JOIN clientes c
                     ON c.id = a.cliente_id
@@ -96,68 +103,7 @@ export function criarAgendamentos(pool) {
                 });
             }
 
-            const resultado = await pool.query(
-                `WITH candidatos AS (
-                    SELECT
-                        generate_series(
-                            ($3::date + h.hora_inicio)
-                                AT TIME ZONE $4,
-                            (($3::date + h.hora_fim)
-                                AT TIME ZONE $4)
-                                - make_interval(
-                                    mins => s.duracao_minutos
-                                ),
-                            interval '15 minutes'
-                        ) AS inicio,
-                        s.duracao_minutos
-                    FROM horarios h
-                    JOIN funcionarios f
-                        ON f.id = h.funcionario_id
-                    CROSS JOIN servicos s
-                    WHERE h.funcionario_id = $1
-                        AND s.id = $2
-                        AND h.ativo = TRUE
-                        AND f.ativo = TRUE
-                        AND s.ativo = TRUE
-                        AND h.dia_semana =
-                            EXTRACT(DOW FROM $3::date)
-                )
-                SELECT DISTINCT
-                    c.inicio,
-                    c.inicio + make_interval(
-                        mins => c.duracao_minutos
-                    ) AS fim,
-                    to_char(
-                        c.inicio AT TIME ZONE $4,
-                        'HH24:MI'
-                    ) AS horario
-                FROM candidatos c
-                WHERE c.inicio >= NOW()
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM agendamentos a
-                    WHERE a.funcionario_id = $1
-                    AND a.status IN (
-                        'pendente',
-                        'confirmado',
-                        'em_atendimento',
-                        'concluido'
-                    )
-                    AND a.inicio <
-                        c.inicio + make_interval(
-                            mins => c.duracao_minutos
-                        )
-                    AND a.fim > c.inicio
-                )
-                ORDER BY c.inicio`,
-                [
-                    Number(funcionario_id),
-                    Number(servico_id),
-                    data,
-                    fuso
-                ]
-            );
-
+            const resultado = await disponiveis(pool,funcionario_id,servico_id,data);
             res.json(resultado.rows);
 
         } catch (erro) {
@@ -296,84 +242,7 @@ export function criarAgendamentos(pool) {
                     erro: "Horario indisponivel ou dados invalidos."
                 });
             }
-// Gerar notificacoes da nova reserva
-await client.query(`
-    INSERT INTO notificacoes (
-        usuario_id,
-        agendamento_id,
-        tipo,
-        titulo,
-        mensagem,
-        programada_para,
-        chave_evento
-    )
-    SELECT
-        u.id,
-        a.id,
-        n.tipo,
-        n.titulo,
-        n.mensagem,
-        n.programada_para,
-        n.tipo || ':' || a.id::text
-    FROM agendamentos a
-    JOIN funcionarios f
-        ON f.id = a.funcionario_id
-        JOIN clientes c
-    ON c.id = a.cliente_id
-JOIN servicos s
-    ON s.id = a.servico_id
-    JOIN usuarios u
-        ON u.ativo = TRUE
-        AND (
-            u.cargo IN ('proprietario', 'recepcao')
-            OR u.id = f.usuario_id
-        )
-    CROSS JOIN LATERAL (
-        VALUES
-        (
-            'nova_reserva',
-            'Nova reserva',
-            
-CONCAT(
-    'Cliente: ', c.nome,
-    ' | Profissional: ', f.nome,
-    ' | Serviço: ', s.nome,
-    ' | Data: ',
-    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
-    ' | Horário: ',
-    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
-    ' às ',
-    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI'),
-    ' | Valor: R$ ',
-    REPLACE(TO_CHAR(a.valor, 'FM999999990.00'), '.', ',')
-),
-
-            NOW()
-        ),
-        (
-            'lembrete',
-            'Atendimento proximo',
-            
-CONCAT(
-    'Seu atendimento começa em breve!',
-    ' | Cliente: ', c.nome,
-    ' | Profissional: ', f.nome,
-    ' | Serviço: ', s.nome,
-    ' | Data: ',
-    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
-    ' | Horário: ',
-    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
-    ' às ',
-    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI')
-),
-
-            a.inicio - INTERVAL '15 minutes'
-        )
-    ) AS n(tipo, titulo, mensagem, programada_para)
-    WHERE a.id = $1
-    ON CONFLICT (usuario_id, chave_evento)
-    DO NOTHING
-`, [resultado.rows[0].id]);
+            await notificarReserva(client,resultado.rows[0].id);
             await client.query("COMMIT");
             
 
@@ -437,7 +306,7 @@ CONCAT(
 
         const resultado = await client.query(
             `UPDATE agendamentos
-             SET status = $1
+             SET status = $1, concluido_em = CASE WHEN $1='concluido' THEN NOW() ELSE concluido_em END
              WHERE id = $2
              AND status = ANY($3::varchar[])
              AND (
@@ -543,6 +412,9 @@ JOIN servicos s
         DO NOTHING`,
         [id]
     );
+    if (req.body.forma && req.body.forma !== "pendente") {
+        await receber(client,id,req.session.usuario.id,req.body.forma,req.body.codigo);
+    }
 }
         await client.query("COMMIT");
 
@@ -557,6 +429,7 @@ JOIN servicos s
                 .catch(() => {});
         }
 
+        if (erro.statusJK) return res.status(erro.statusJK).json({erro:erro.message});
         console.error(erro.message);
 
         res.status(500).json({
@@ -570,4 +443,151 @@ JOIN servicos s
     }
 });
     return router;
+}
+
+export async function disponiveis(pool, funcionario_id, servico_id, data) {
+    const fuso = "America/Manaus";
+            return pool.query(
+                `WITH candidatos AS (
+                    SELECT
+                        generate_series(
+                            ($3::date + h.hora_inicio)
+                                AT TIME ZONE $4,
+                            (($3::date + h.hora_fim)
+                                AT TIME ZONE $4)
+                                - make_interval(
+                                    mins => s.duracao_minutos
+                                ),
+                            interval '15 minutes'
+                        ) AS inicio,
+                        s.duracao_minutos
+                    FROM horarios h
+                    JOIN funcionarios f
+                        ON f.id = h.funcionario_id
+                    CROSS JOIN servicos s
+                    WHERE h.funcionario_id = $1
+                        AND s.id = $2
+                        AND h.ativo = TRUE
+                        AND f.ativo = TRUE
+                        AND s.ativo = TRUE
+                        AND h.dia_semana =
+                            EXTRACT(DOW FROM $3::date)
+                )
+                SELECT DISTINCT
+                    c.inicio,
+                    c.inicio + make_interval(
+                        mins => c.duracao_minutos
+                    ) AS fim,
+                    to_char(
+                        c.inicio AT TIME ZONE $4,
+                        'HH24:MI'
+                    ) AS horario
+                FROM candidatos c
+                WHERE c.inicio >= NOW()
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM agendamentos a
+                    WHERE a.funcionario_id = $1
+                    AND a.status IN (
+                        'pendente',
+                        'confirmado',
+                        'em_atendimento',
+                        'concluido'
+                    )
+                    AND a.inicio <
+                        c.inicio + make_interval(
+                            mins => c.duracao_minutos
+                        )
+                    AND a.fim > c.inicio
+                )
+                ORDER BY c.inicio`,
+                [
+                    Number(funcionario_id),
+                    Number(servico_id),
+                    data,
+                    fuso
+                ]
+            );
+
+}
+
+export async function notificarReserva(client,agendamento) {
+// Gerar notificacoes da nova reserva
+await client.query(`
+    INSERT INTO notificacoes (
+        usuario_id,
+        agendamento_id,
+        tipo,
+        titulo,
+        mensagem,
+        programada_para,
+        chave_evento
+    )
+    SELECT
+        u.id,
+        a.id,
+        n.tipo,
+        n.titulo,
+        n.mensagem,
+        n.programada_para,
+        n.tipo || ':' || a.id::text
+    FROM agendamentos a
+    JOIN funcionarios f
+        ON f.id = a.funcionario_id
+        JOIN clientes c
+    ON c.id = a.cliente_id
+JOIN servicos s
+    ON s.id = a.servico_id
+    JOIN usuarios u
+        ON u.ativo = TRUE
+        AND (
+            u.cargo IN ('proprietario', 'recepcao')
+            OR u.id = f.usuario_id
+        )
+    CROSS JOIN LATERAL (
+        VALUES
+        (
+            'nova_reserva',
+            'Nova reserva',
+            
+CONCAT(
+    'Cliente: ', c.nome,
+    ' | Profissional: ', f.nome,
+    ' | Serviço: ', s.nome,
+    ' | Data: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
+    ' | Horário: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' às ',
+    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' | Valor: R$ ',
+    REPLACE(TO_CHAR(a.valor, 'FM999999990.00'), '.', ',')
+),
+
+            NOW()
+        ),
+        (
+            'lembrete',
+            'Atendimento proximo',
+            
+CONCAT(
+    'Seu atendimento começa em breve!',
+    ' | Cliente: ', c.nome,
+    ' | Profissional: ', f.nome,
+    ' | Serviço: ', s.nome,
+    ' | Data: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'DD/MM/YYYY'),
+    ' | Horário: ',
+    TO_CHAR(a.inicio AT TIME ZONE 'America/Manaus', 'HH24:MI'),
+    ' às ',
+    TO_CHAR(a.fim AT TIME ZONE 'America/Manaus', 'HH24:MI')
+),
+
+            a.inicio - INTERVAL '15 minutes'
+        )
+    ) AS n(tipo, titulo, mensagem, programada_para)
+    WHERE a.id = $1
+    ON CONFLICT (usuario_id, chave_evento)
+    DO NOTHING
+`, [agendamento]);
 }

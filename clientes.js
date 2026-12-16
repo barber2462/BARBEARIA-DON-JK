@@ -96,6 +96,19 @@ export function criarClientes(pool) {
         }
     });
 
+    router.get("/:id/historico", async (req, res) => {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id<=0 || id>2147483647) {
+            return res.status(400).json({erro:"Cliente inválido."});
+        }
+        const r=await pool.query(`SELECT a.id,a.inicio,a.status,a.valor,
+            s.nome AS servico,f.nome AS profissional
+            FROM agendamentos a JOIN servicos s ON s.id=a.servico_id
+            JOIN funcionarios f ON f.id=a.funcionario_id
+            WHERE a.cliente_id=$1 ORDER BY a.inicio DESC,a.id DESC`, [id]);
+        res.json(r.rows);
+    });
+
     // Cadastrar cliente
     router.post("/", async (req, res) => {
         try {

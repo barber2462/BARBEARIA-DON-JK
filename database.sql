@@ -236,3 +236,37 @@ CREATE INDEX IF NOT EXISTS idx_notificacoes_programadas
 
 CREATE INDEX IF NOT EXISTS idx_notificacoes_agendamento
     ON notificacoes(agendamento_id);
+
+-- V2. Adições compatíveis com a base V1. Não inferir pagamentos antigos.
+ALTER TABLE comissoes ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ;
+ALTER TABLE comissoes ADD COLUMN IF NOT EXISTS pago_por INTEGER REFERENCES usuarios(id);
+ALTER TABLE comissoes ADD COLUMN IF NOT EXISTS forma_pagamento VARCHAR(50);
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS operador_id INTEGER REFERENCES usuarios(id);
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'anterior';
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS chave TEXT;
+ALTER TABLE financeiro ADD COLUMN IF NOT EXISTS estorno_de INTEGER REFERENCES financeiro(id);
+CREATE UNIQUE INDEX IF NOT EXISTS financeiro_unico ON financeiro(chave);
+CREATE UNIQUE INDEX IF NOT EXISTS financeiro_estorno ON financeiro(estorno_de);
+CREATE INDEX IF NOT EXISTS financeiro_atendimento ON financeiro(agendamento_id);
+CREATE INDEX IF NOT EXISTS comissoes_data ON comissoes(criado_em, funcionario_id);
+ALTER TABLE agendamentos ADD COLUMN IF NOT EXISTS concluido_em TIMESTAMPTZ;
+ALTER TABLE vale_presentes ADD COLUMN IF NOT EXISTS agendamento_id INTEGER REFERENCES agendamentos(id);
+CREATE UNIQUE INDEX IF NOT EXISTS vale_atendimento ON vale_presentes(agendamento_id);
+ALTER TABLE servicos ADD COLUMN IF NOT EXISTS componentes INTEGER[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS preferencias_jk (
+    id INTEGER PRIMARY KEY CHECK(id=1), online BOOLEAN NOT NULL DEFAULT FALSE,
+    dias INTEGER NOT NULL DEFAULT 30 CHECK(dias BETWEEN 1 AND 90),
+    nome VARCHAR(100) NOT NULL DEFAULT 'Barbearia Don JK'
+);
+INSERT INTO preferencias_jk(id) VALUES(1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS pedidos_online (
+    id SERIAL PRIMARY KEY, nome VARCHAR(100) NOT NULL, telefone VARCHAR(15) NOT NULL,
+    servico_id INTEGER NOT NULL REFERENCES servicos(id),
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    inicio TIMESTAMPTZ NOT NULL, valor NUMERIC(10,2) NOT NULL,
+    duracao INTEGER NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    estado TEXT NOT NULL DEFAULT 'pendente' CHECK(estado IN ('pendente','confirmado','recusado')),
+    agendamento_id INTEGER UNIQUE REFERENCES agendamentos(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pedido_em_aberto ON pedidos_online(telefone, inicio, funcionario_id)
+    WHERE estado='pendente';

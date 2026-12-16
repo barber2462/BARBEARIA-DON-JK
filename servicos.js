@@ -43,12 +43,23 @@ export function criarServicos(pool) {
         ];
     }
 
+    async function componentesValidos(b, atual) {
+        const ids = b.componentes;
+        if (!Array.isArray(ids) || ids.length === 1 || ids.length > 12 ||
+            ids.some(x => !Number.isInteger(x) || x<=0 || x>2147483647 || x===atual) ||
+            new Set(ids).size!==ids.length) return false;
+        if (!ids.length) return true;
+        const r = await pool.query(`SELECT id FROM servicos WHERE id=ANY($1::int[]) AND cardinality(componentes)=0
+            AND NOT EXISTS(SELECT 1 FROM servicos WHERE $2::int=ANY(componentes))`,[ids,atual||null]);
+        return r.rowCount === ids.length;
+    }
+
     // Listar servicos
     router.get("/", async (req, res) => {
         try {
             const resultado = await pool.query(
                 `SELECT id, nome, descricao, preco,
-                        duracao_minutos, ativo
+                        duracao_minutos, ativo, componentes
                  FROM servicos
                  ORDER BY nome`
             );
@@ -72,7 +83,7 @@ export function criarServicos(pool) {
         try {
             const dados = validar(req.body);
 
-            if (!dados) {
+            if (!dados || !(await componentesValidos({...req.body,componentes:req.body.componentes??[]}))) {
                 return res.status(400).json({
                     erro: "Dados invalidos."
                 });
@@ -80,10 +91,10 @@ export function criarServicos(pool) {
 
             const resultado = await pool.query(
                 `INSERT INTO servicos
-                    (nome, descricao, preco, duracao_minutos)
-                 VALUES ($1, $2, $3, $4)
+                    (nome, descricao, preco, duracao_minutos, componentes)
+                 VALUES ($1, $2, $3, $4, $5)
                  RETURNING *`,
-                dados
+                [...dados,req.body.componentes??[]]
             );
 
             res.status(201).json({
@@ -109,7 +120,8 @@ export function criarServicos(pool) {
             if (
                 !dados ||
                 !Number.isSafeInteger(id) ||
-                id <= 0
+                id <= 0 || id > 2147483647 ||
+                (req.body.componentes!==undefined && !await componentesValidos(req.body,id))
             ) {
                 return res.status(400).json({
                     erro: "Dados invalidos."
@@ -121,10 +133,10 @@ export function criarServicos(pool) {
                  SET nome = $1,
                      descricao = $2,
                      preco = $3,
-                     duracao_minutos = $4
+                     duracao_minutos = $4, componentes=COALESCE($6::int[],componentes)
                  WHERE id = $5
                  RETURNING *`,
-                [...dados, id]
+                [...dados, id,req.body.componentes??null]
             );
 
             if (!resultado.rowCount) {

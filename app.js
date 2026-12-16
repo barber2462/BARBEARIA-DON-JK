@@ -59,9 +59,9 @@ function mostrarPainel(usuario) {
     $("nomeUsuario").textContent = usuario.nome;
 
     const cargos = {
-        proprietario: "Proprietario",
-        recepcao: "Recepcao",
-        funcionario: "Funcionario"
+        proprietario: "Proprietário",
+        recepcao: "Recepção",
+        funcionario: "Funcionário"
     };
 
     $("cargoUsuario").textContent =
@@ -75,6 +75,8 @@ function mostrarPainel(usuario) {
             elemento.hidden =
                 !permitidos.includes(usuario.cargo);
         });
+    abrirModulo(usuario.cargo === 'proprietario' ? 'Financeiro' :
+        usuario.cargo === 'funcionario' ? 'Agenda' : 'Recepcao');
 }
 
 async function entrar(evento) {
@@ -144,7 +146,7 @@ function abrirFuncionarios() {
     }
 
     $("tituloModulo").textContent =
-        "Gerenciamento de funcionarios";
+        "Equipe e horários";
 
     $("conteudoModulo").innerHTML = `
         <h3>Cadastrar membro da equipe</h3>
@@ -167,7 +169,7 @@ function abrirFuncionarios() {
                 minlength="12"
                 maxlength="72"
                 autocomplete="new-password"
-                placeholder="Minimo de 12 caracteres"
+                placeholder="Mínimo de 12 caracteres"
                 required>
 
             <label for="funcCargo">Cargo</label>
@@ -201,7 +203,7 @@ function abrirFuncionarios() {
                     placeholder="Ex: Barbeiro">
 
                 <label for="funcComissao">
-                    Comissao (%)
+                    Comissão (%)
                 </label>
                 <input id="funcComissao"
                     type="number"
@@ -374,12 +376,12 @@ async function listarFuncionarios() {
             if (funcionario.cargo === "funcionario") {
                 informacoes.push(
                     "Telefone: " +
-                    (funcionario.telefone || "Nao informado"),
+                    (funcionario.telefone || "Não informado"),
 
                     "Especialidade: " +
-                    (funcionario.especialidade || "Nao informada"),
+                    (funcionario.especialidade || "Não informada"),
 
-                    "Comissao: " +
+                    "Comissão: " +
                     Number(funcionario.comissao || 0)
                         .toLocaleString("pt-BR") + "%"
                 );
@@ -484,7 +486,7 @@ async function listarFuncionarios() {
                 configurarHorarios(funcionario);
             });
 
-            cartao.appendChild(botaoHorarios);
+            if (funcionario.funcionario_id) cartao.appendChild(botaoHorarios);
 
 
             cartao.appendChild(botao);
@@ -571,12 +573,12 @@ function editarFuncionario(funcionario) {
     );
 
     const botao = $("salvarFuncionario");
-    botao.textContent = "SALVAR ALTERACOES";
+    botao.textContent = "SALVAR ALTERAÇÕES";
 
     const cancelar = document.createElement("button");
 
     cancelar.type = "button";
-    cancelar.textContent = "CANCELAR EDICAO";
+    cancelar.textContent = "CANCELAR EDIÇÃO";
     cancelar.style.margin = "10px";
 
     cancelar.addEventListener("click", () => {
@@ -972,25 +974,28 @@ async function abrirServicos() {
     const proprietario =
         usuarioAtual.cargo === "proprietario";
 
-    $("tituloModulo").textContent = "Servicos e combos";
+    $("tituloModulo").textContent = "Serviços e combos";
 
     $("conteudoModulo").innerHTML = `
         <div id="areaCadastroServico" ${proprietario ? "" : "hidden"}>
-            <h3>Cadastrar servico</h3>
+            <h3>Cadastrar serviço</h3>
 
             <form id="formServico">
-                <label>Nome do servico</label>
+                <label>Nome do serviço</label>
                 <input id="servNome" maxlength="150" required>
 
-                <label>Descricao</label>
+                <label>Descrição</label>
                 <input id="servDescricao" maxlength="2000">
 
-                <label>Preco (R$)</label>
+                <strong>Itens do combo</strong>
+                <p class="hint">Para um serviço avulso, deixe em branco. Para um combo, marque pelo menos dois serviços e informe o preço e a duração do pacote.</p>
+                <div id="servComponentes" class="checks"></div>
+                <label>Preço (R$)</label>
                 <input id="servPreco" type="number"
                     min="0" max="99999999.99"
                     step="0.01" required>
 
-                <label>Duracao em minutos</label>
+                <label>Duração em minutos</label>
                 <input id="servDuracao" type="number"
                     min="1" max="1440" step="1" required>
 
@@ -999,14 +1004,14 @@ async function abrirServicos() {
                 </button>
 
                 <button id="cancelarServico" type="button" hidden>
-                    CANCELAR EDICAO
+                    CANCELAR EDIÇÃO
                 </button>
             </form>
         </div>
 
         <p id="avisoServico" role="status"></p>
 
-        <h3>Servicos cadastrados</h3>
+        <h3>Serviços cadastrados</h3>
 
         <div id="listaServicos" class="grade"></div>
     `;
@@ -1022,6 +1027,7 @@ async function abrirServicos() {
     function limparFormulario() {
         idEdicao = null;
         formulario.reset();
+        document.querySelectorAll("#servComponentes input").forEach(c=>c.disabled=false);
         salvar.textContent = "CADASTRAR SERVICO";
         cancelar.hidden = true;
     }
@@ -1036,8 +1042,16 @@ async function abrirServicos() {
 
             lista.replaceChildren();
 
+            const itens=$("servComponentes");
+            itens.replaceChildren();
+            for(const v of servicos.filter(s=>!s.componentes.length)){
+                const label=document.createElement("label"), op=document.createElement("input");
+                op.type="checkbox";op.value=v.id;
+                label.append(op,v.nome);
+                itens.append(label);
+            }
             if (!servicos.length) {
-                lista.textContent = "Nenhum servico cadastrado.";
+                lista.textContent = "Nenhum serviço cadastrado.";
                 return;
             }
 
@@ -1046,17 +1060,22 @@ async function abrirServicos() {
                 cartao.className = "modulo";
 
                 const titulo = document.createElement("h3");
-                titulo.textContent = servico.nome;
+                titulo.textContent = (servico.componentes.length ? "Combo · " : "") + servico.nome;
+                if (servico.componentes.length) {
+                    const desc=document.createElement("p");
+                    desc.textContent=servico.componentes.map(id=>servicos.find(s=>s.id===id)?.nome).join(" + ");
+                    cartao.append(desc);
+                }
                 cartao.appendChild(titulo);
 
                 const informacoes = [
                     servico.descricao || "",
-                    "Preco: " + Number(servico.preco)
+                    "Preço: " + Number(servico.preco)
                         .toLocaleString("pt-BR", {
                             style: "currency",
                             currency: "BRL"
                         }),
-                    "Duracao: " + servico.duracao_minutos + " minutos",
+                    "Duração: " + servico.duracao_minutos + " minutos",
                     "Status: " + (servico.ativo ? "ATIVO" : "INATIVO")
                 ];
 
@@ -1074,13 +1093,17 @@ async function abrirServicos() {
 
                     editar.addEventListener("click", () => {
                         idEdicao = servico.id;
+                        itens.querySelectorAll("input").forEach(c=>{
+                            c.checked=servico.componentes.includes(Number(c.value));
+                            c.disabled=Number(c.value)===idEdicao;
+                        });
 
                         $("servNome").value = servico.nome;
                         $("servDescricao").value = servico.descricao || "";
                         $("servPreco").value = servico.preco;
                         $("servDuracao").value = servico.duracao_minutos;
 
-                        salvar.textContent = "SALVAR ALTERACOES";
+                        salvar.textContent = "SALVAR ALTERAÇÕES";
                         cancelar.hidden = false;
 
                         formulario.scrollIntoView({
@@ -1141,6 +1164,7 @@ async function abrirServicos() {
             evento.preventDefault();
 
             const dados = {
+                componentes: Array.from($("servComponentes").querySelectorAll("input:checked"), c=>Number(c.value)),
                 nome: $("servNome").value.trim(),
                 descricao: $("servDescricao").value.trim(),
                 preco: Number($("servPreco").value),
@@ -1193,7 +1217,7 @@ async function abrirClientes() {
         !["proprietario", "recepcao"].includes(usuarioAtual.cargo)
     ) return;
 
-    $("tituloModulo").textContent = "Gerenciamento de clientes";
+    $("tituloModulo").textContent = "Clientes";
 
     $("conteudoModulo").innerHTML = `
         <h3>Cadastrar cliente</h3>
@@ -1236,7 +1260,7 @@ async function abrirClientes() {
             </button>
 
             <button type="button" id="cancelarCliente" hidden>
-                CANCELAR EDICAO
+                CANCELAR EDIÇÃO
             </button>
 
         </form>
@@ -1348,18 +1372,18 @@ async function abrirClientes() {
                 const nascimento = cliente.nascimento
                     ? String(cliente.nascimento).slice(0, 10)
                         .split("-").reverse().join("/")
-                    : "Nao informado";
+                    : "Não informado";
 
                 const informacoes = [
                     "Telefone: " +
-                        (cliente.telefone || "Nao informado"),
+                        (cliente.telefone || "Não informado"),
 
                     "E-mail: " +
-                        (cliente.email || "Nao informado"),
+                        (cliente.email || "Não informado"),
 
                     "Nascimento: " + nascimento,
 
-                    "Observacoes: " +
+                    "Observações: " +
                         (cliente.observacoes || "Nenhuma")
                 ];
 
@@ -1391,7 +1415,7 @@ async function abrirClientes() {
                     $("cliObservacoes").value =
                         cliente.observacoes || "";
 
-                    salvar.textContent = "SALVAR ALTERACOES";
+                    salvar.textContent = "SALVAR ALTERAÇÕES";
                     cancelar.hidden = false;
                     aviso.textContent = "";
 
@@ -1401,6 +1425,25 @@ async function abrirClientes() {
                 });
 
                 cartao.appendChild(editar);
+                const historico = document.createElement("div");
+                const abrir = acaoJK("Ver histórico", async btn => {
+                    if (historico.hasChildNodes()) {
+                        historico.replaceChildren();
+                        btn.textContent = "Ver histórico";
+                        return;
+                    }
+                    const visitas = await api("/api/clientes/"+cliente.id+"/historico");
+                    if (!cartao.isConnected) return;
+                    btn.textContent = "Fechar histórico";
+                    if (!visitas.length) historico.append(temp("p","Nenhum atendimento."));
+                    for (const v of visitas) {
+                        const linha = temp("p", quando(v.inicio)+" · "+v.servico+" · "+
+                            v.profissional+" · "+valorBR(v.valor)+" · "+v.status.replaceAll("_"," "));
+                        historico.append(linha);
+                    }
+                });
+                abrir.style.marginTop = "8px";
+                cartao.append(abrir,historico);
                 lista.appendChild(cartao);
             });
 
@@ -1500,13 +1543,15 @@ async function abrirAgenda() {
         <h3>Novo agendamento</h3>
 
         <form id="formAgenda">
-            <label>Cliente</label>
+            <label for="agendaBusca">Buscar cliente</label>
+            <input id="agendaBusca" type="search" maxlength="150" placeholder="Nome, telefone ou e-mail">
+            <label for="agendaCliente">Cliente</label>
             <select id="agendaCliente" required></select>
 
-            <label>Barbeiro</label>
+            <label for="agendaFuncionario">Barbeiro</label>
             <select id="agendaFuncionario" required></select>
 
-            <label>Servico</label>
+            <label for="agendaServico">Serviço</label>
             <select id="agendaServico" required></select>
 
             <p id="agendaValor"></p>
@@ -1514,10 +1559,10 @@ async function abrirAgenda() {
             <label>Data do atendimento</label>
             <input type="date" id="agendaData" required>
 
-            <label>Horario disponivel</label>
+            <label for="agendaHorario">Horário disponível</label>
             <select id="agendaHorario" required></select>
 
-            <label>Observacoes</label>
+            <label>Observações</label>
             <textarea id="agendaObservacoes"
                 maxlength="5000"></textarea>
 
@@ -1628,7 +1673,7 @@ async function abrirAgenda() {
         salvar.disabled = true;
 
         horario.replaceChildren(
-            new Option("Selecione um horario", "")
+            new Option("Selecione um horário", "")
         );
 
         const escolhido = servicos.find(
@@ -1672,8 +1717,8 @@ async function abrirAgenda() {
             });
 
             aviso.textContent = horarios.length
-                ? "Selecione um horario disponivel."
-                : "Nenhum horario disponivel.";
+                ? "Selecione um horário disponivel."
+                : "Nenhum horário disponível.";
 
         } catch (erro) {
             if (
@@ -1729,7 +1774,7 @@ async function abrirAgenda() {
 
                 adicionarTexto(card, "Cliente: " + item.cliente);
                 adicionarTexto(card, "Barbeiro: " + item.funcionario);
-                adicionarTexto(card, "Servico: " + item.servico);
+                adicionarTexto(card, "Serviço: " + item.servico);
                 adicionarTexto(card, "Valor: " + moeda(item.valor));
 
                 adicionarTexto(
@@ -1741,10 +1786,14 @@ async function abrirAgenda() {
                 if (item.observacoes) {
                     adicionarTexto(
                         card,
-                        "Observacoes: " + item.observacoes
+                        "Observações: " + item.observacoes
                     );
                 }
 
+                if (item.status==="concluido") {
+                    adicionarTexto(card,"Recebimento: "+(item.recebimento||"Sem registro"));
+                    if (!item.recebimento) card.append(botaoReceber(item,listarAgenda));
+                }
                 const acoes = {
                     pendente: [
                         ["confirmado", "CONFIRMAR"],
@@ -1776,9 +1825,11 @@ async function abrirAgenda() {
                     }
 
                     botao.addEventListener("click", async () => {
-                        if (
-                            !confirm("Confirmar: " + acao[1] + "?")
-                        ) return;
+                        let pagamento={};
+                        if(acao[0]==="concluido" && Number(item.valor)>0) {
+                            pagamento=await dialogoPagamento("Concluir atendimento #"+item.id,item.valor,true,true);
+                            if (!pagamento || !card.isConnected) return;
+                        } else if (!confirm("Confirmar: " + acao[1] + "?")) return;
 
                         const botoes = card.querySelectorAll("button");
                         const estados = Array.from(
@@ -1792,7 +1843,7 @@ async function abrirAgenda() {
                                 "/api/agendamentos/" +
                                 item.id + "/status",
                                 "PATCH",
-                                { status: acao[0] }
+                                { status: acao[0], ...pagamento }
                             );
 
                             if (!lista.isConnected) return;
@@ -1907,15 +1958,34 @@ sessionStorage.setItem(chaveDataAgenda, consulta.value);
 
         servicos = catalogo.filter(item => item.ativo);
 
-        preencher(cliente, clientes, "Selecione o cliente");
+        function exibirClientes(itens) {
+            preencher(cliente,itens.map(c=>({...c,nome:c.nome+(c.telefone?" · "+c.telefone:"")})),
+                itens.length?"Selecione o cliente":"Nenhum cliente encontrado");
+        }
+        exibirClientes(clientes);
+        let tempo, buscaAtual=0;
+        const busca=$("agendaBusca");
+        busca.oninput=()=>{
+            const chave=++buscaAtual;
+            clearTimeout(tempo);
+            cliente.replaceChildren(new Option("Buscando…",""));
+            tempo=setTimeout(async()=>{
+                try {
+                    const itens=await api("/api/clientes?busca="+encodeURIComponent(busca.value.trim()));
+                    if(busca.isConnected && chave===buscaAtual) exibirClientes(itens);
+                } catch(erro) {
+                    if(busca.isConnected && chave===buscaAtual) tratarErro(erro,aviso);
+                }
+            },250);
+        };
 
         preencher(
             funcionario,
-            equipe.filter(item => item.ativo),
+            equipe.filter(item => item.ativo && item.funcionario_id),
             "Selecione o barbeiro"
         );
 
-        preencher(servico, servicos, "Selecione o servico");
+        preencher(servico, servicos, "Selecione o serviço");
 
         aviso.textContent = "";
 
@@ -1942,6 +2012,12 @@ function abrirModulo(nome) {
         mostrarLogin();
         return;
     }
+    document.querySelectorAll("[data-modulo]").forEach(b => {
+        if (b.dataset.modulo===nome) b.setAttribute("aria-current","page");
+        else b.removeAttribute("aria-current");
+    });
+    $("menuCel").setAttribute("aria-expanded","false");
+    if (abrirGestao(nome)) return;
 if (["Agenda", "Agenda inteligente", "Agenda Inteligente", "Agendamentos"].includes(nome)) {
     abrirAgenda();
     return;
@@ -1962,9 +2038,7 @@ if (["Agenda", "Agenda inteligente", "Agenda Inteligente", "Agendamentos"].inclu
         return;
     }
 
-    $("tituloModulo").textContent = nome;
-    $("conteudoModulo").textContent =
-        "Modulo em desenvolvimento.";
+    limparModulo();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

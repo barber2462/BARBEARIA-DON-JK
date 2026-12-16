@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Solicitar horário · Barbearia Don JK</title>
+        <link rel="icon" href="/jk192.png" />
+        <link rel="stylesheet" href="/painel.css" />
+        <script defer src="/reservar.js"></script>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: #101112;
+                color: white;
+            }
+            button {
+                border: 0;
+                cursor: pointer;
+            }
+            h1 {
+                color: var(--ouro);
+            }
+            label {
+                display: block;
+            }
+            form[hidden] {
+                display: none;
+            }
+        </style>
+    </head>
+    <body class="publica">
+        <article>
+            <img alt="JK" src="/jk192.png" width="60" height="60" />
+            <h1>Barbearia Don JK</h1>
+            <p role="status" id="recado">Consultando a agenda…</p>
+            <form hidden>
+                <label>Serviço<select required name="servico"></select></label>
+                <label>Profissional<select required name="funcionario"></select></label>
+                <label>Data<input required type="date" name="data" /></label>
+                <label>Horário em Manaus<select required name="horario"></select></label>
+                <p id="aviso" role="status" class="hint"></p>
+                <label
+                    >Seu nome<input
+                        required
+                        name="nome"
+                        minlength="2"
+                        maxlength="100"
+                        autocomplete="name"
+                /></label>
+                <label
+                    >Telefone com DDD<input
+                        name="telefone"
+                        type="tel"
+                        required
+                        maxlength="25"
+                        autocomplete="tel"
+                /></label>
+                <label class="check"
+                    ><input required name="consentimento" type="checkbox" />Autorizo o uso dos meus dados
+                    para agendar e receber a confirmação por telefone.</label
+                >
+                <button disabled>Solicitar horário</button>
+            </form>
+        </article>
+    </body>
+</html>
